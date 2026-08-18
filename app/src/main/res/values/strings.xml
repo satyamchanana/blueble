@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">blueble</string>
+    <string name="dialer_title">Enter Peer Contact ID</string>
+    <string name="dialer_hint">e.g. UT-002</string>
+    <string name="dialer_call_button">Call</string>
+    <string name="dialer_status_empty">Enter a Contact ID first</string>
+    <string name="dialer_status_calling">Would call: %1$s (BLE logic comes later)</string>
+    <string name="btn_start_voice">Start Voice Call</string>
+    <string name="btn_end_voice">End Call</string>
+    <string name="btn_test_mic">Test Mic (Loopback)</string>
+</resources>
