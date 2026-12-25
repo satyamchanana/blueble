@@ -16,44 +16,48 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnBack"
             style="@style/Widget.Material3.Button.IconButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:contentDescription="Back"
-            app:icon="@android:drawable/ic_menu_revert" />
+            app:icon="@drawable/ic_back" />
 
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Saved Contacts"
-            android:textSize="22sp"
+            android:layout_marginStart="4dp"
+            android:text="@string/btn_saved_people"
+            android:textSize="24sp"
             android:textStyle="bold" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnAddContact"
             style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/add_contact" />
+            android:layout_height="46dp"
+            android:text="@string/btn_add"
+            app:icon="@drawable/ic_add"
+            app:cornerRadius="23dp" />
     </LinearLayout>
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="14dp"
-        android:text="Tap a contact to open Dialer targeting their Peer ID."
-        android:textSize="13sp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="16dp"
+        android:text="Tap someone to look for them nearby and call."
+        android:textSize="15sp"
         android:textColor="?android:attr/textColorSecondary" />
 
     <TextView
         android:id="@+id/tvEmpty"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="32dp"
+        android:layout_marginTop="40dp"
         android:gravity="center"
+        android:lineSpacingExtra="3dp"
         android:text="@string/empty_contacts"
-        android:textSize="14sp"
+        android:textSize="16sp"
         android:textColor="?android:attr/textColorSecondary"
         android:visibility="gone" />
 

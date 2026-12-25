@@ -80,8 +80,8 @@ class CallService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("BlueBLE Call Active")
-            .setContentText("Connected with $peerLabel")
+            .setContentTitle("Call with $peerLabel")
+            .setContentText("BlueBLE call is active")
             .setOngoing(true)
             .setContentIntent(openPending)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "End Call", endPending)

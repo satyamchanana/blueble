@@ -3,8 +3,8 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="10dp"
-    app:cardCornerRadius="16dp"
+    android:layout_marginBottom="12dp"
+    app:cardCornerRadius="20dp"
     app:cardElevation="0dp"
     app:strokeWidth="1dp"
     app:strokeColor="?attr/colorOutlineVariant">
@@ -16,17 +16,29 @@
         android:gravity="center_vertical"
         android:padding="16dp">
 
+        <TextView
+            android:id="@+id/tvAvatar"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_circle_avatar"
+            android:gravity="center"
+            android:text="A"
+            android:textSize="19sp"
+            android:textStyle="bold"
+            android:textColor="@color/blueble_avatar_text" />
+
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:layout_marginStart="14dp"
             android:orientation="vertical">
 
             <TextView
                 android:id="@+id/tvName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textSize="16sp"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -41,10 +53,10 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnDelete"
             style="@style/Widget.Material3.Button.IconButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="Delete contact"
-            app:icon="@android:drawable/ic_menu_delete"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="Remove person"
+            app:icon="@drawable/ic_delete"
             app:iconTint="@color/blueble_danger" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="blueble_primary">#FF6FA8FF</color>
+    <color name="blueble_primary_soft">#FF1F2F4A</color>
+    <color name="blueble_accent">#FF4DB6AC</color>
+    <color name="blueble_danger">#FFEF6B68</color>
+    <color name="blueble_danger_soft">#FF3F2020</color>
+    <color name="blueble_warn">#FFFFB74D</color>
+    <color name="blueble_warn_soft">#FF3D2E16</color>
+    <color name="blueble_success">#FF57C978</color>
+    <color name="blueble_success_soft">#FF1A3524</color>
+    <color name="blueble_muted">#FF9AA0A6</color>
+    <color name="blueble_surface_subtle">#FF25282D</color>
+    <color name="blueble_avatar_bg">#FF1F2F4A</color>
+    <color name="blueble_avatar_text">#FF9CC3FF</color>
+    <color name="blueble_bubble_in">#FF2A2E35</color>
+    <color name="blueble_bubble_in_text">#FFF1F3F4</color>
+    <color name="blueble_bubble_out">#FF1A66E8</color>
+    <color name="blueble_bubble_out_text">#FFFFFFFF</color>
+</resources>

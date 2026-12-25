@@ -37,16 +37,19 @@ class ContactsActivity : AppCompatActivity() {
         adapter = ContactAdapter(
             contacts = initial,
             onClick = { contact ->
-                val intent = Intent(this, DialerActivity::class.java)
-                intent.putExtra("peerId", contact.contactId)
+                val intent = Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra("peerId", contact.contactId)
+                    putExtra("peerName", contact.name)
+                }
                 startActivity(intent)
                 finish()
             },
             onDelete = { contact ->
                 MaterialAlertDialogBuilder(this)
-                    .setTitle("Delete Contact")
-                    .setMessage("Remove ${contact.name} (${contact.contactId})?")
-                    .setPositiveButton("Delete") { _, _ ->
+                    .setTitle("Remove ${contact.name}?")
+                    .setMessage("You can always add them back later.")
+                    .setPositiveButton("Remove") { _, _ ->
                         refreshList(prefs.removeContact(contact.contactId))
                     }
                     .setNegativeButton("Cancel", null)
@@ -65,16 +68,23 @@ class ContactsActivity : AppCompatActivity() {
     private fun showAddContactDialog() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = (20 * resources.displayMetrics.density).toInt()
+            val pad = (22 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad / 2, pad, 0)
         }
-        val etName = EditText(this).apply { hint = "Station / Person name" }
-        val etId = EditText(this).apply { hint = "Peer ID (e.g. UT-004)" }
+        val etName = EditText(this).apply {
+            hint = "Name (e.g. Grandma, Mom)"
+            setSingleLine()
+        }
+        val etId = EditText(this).apply {
+            hint = "Their phone code (e.g. UT-1A2B)"
+            setSingleLine()
+        }
         container.addView(etName)
         container.addView(etId)
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("Add Contact")
+            .setTitle("Add Person")
+            .setMessage("Find their phone code inside Settings on their phone.")
             .setView(container)
             .setPositiveButton("Save") { _, _ ->
                 val name = etName.text.toString().trim()

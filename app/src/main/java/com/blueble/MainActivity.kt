@@ -1,43 +1,81 @@
 package com.blueble
 
 import android.Manifest
+import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.blueble.databinding.ActivityMainBinding
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.slider.Slider
+import com.google.android.material.textfield.TextInputEditText
 
 class MainActivity : AppCompatActivity(), BleCallEngine.Listener {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var engine: BleCallEngine
+    private lateinit var prefs: PeerPrefs
+    private lateinit var peerAdapter: PeerAdapter
+    private var targetPeerId: String? = null
+    private var pendingCallPeer: DiscoveredPeer? = null
+    private var settingsTestBtn: MaterialButton? = null
 
     private val requestStartupPermissions = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         if (engine.hasBlePermissions()) {
             engine.startAdvertising()
-        } else {
-            binding.tvAdvStatus.text = "Grant Bluetooth permissions to become discoverable"
+            engine.startScan()
         }
     }
 
-    private val requestMicForAccept = registerForActivityResult(
+    private val requestMicForCall = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val peer = pendingCallPeer
+        pendingCallPeer = null
+        if (granted) {
+            if (peer != null) {
+                engine.connectToPeer(peer, autoCall = true)
+                startActivity(Intent(this, DialerActivity::class.java))
+            } else if (engine.currentSnapshot().callState == CallState.INCOMING_RINGING) {
+                engine.acceptCall()
+                startActivity(Intent(this, DialerActivity::class.java))
+            }
+        }
+    }
+
+    private val requestMicForTest = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            engine.acceptCall()
-            startActivity(Intent(this, DialerActivity::class.java))
+            engine.startLoopbackTest()
+        }
+    }
+
+    private val requestEnableBt = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (engine.hasBlePermissions()) {
+            engine.startAdvertising()
+            engine.startScan()
         }
     }
 
@@ -54,16 +92,38 @@ class MainActivity : AppCompatActivity(), BleCallEngine.Listener {
         }
 
         engine = BleCallEngine.getInstance(this)
+        prefs = PeerPrefs(this)
+        handleTargetIntent(intent)
+
+        peerAdapter = PeerAdapter(
+            onOpenClick = { peer ->
+                engine.connectToPeer(peer, autoCall = false)
+                startActivity(Intent(this, DialerActivity::class.java))
+            },
+            onCallClick = { peer ->
+                if (engine.hasMicPermission()) {
+                    engine.connectToPeer(peer, autoCall = true)
+                    startActivity(Intent(this, DialerActivity::class.java))
+                } else {
+                    pendingCallPeer = peer
+                    requestMicForCall.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+        )
+        binding.rvPeers.layoutManager = LinearLayoutManager(this)
+        binding.rvPeers.adapter = peerAdapter
+
         renderIdentity()
 
-        binding.btnEditIdentity.setOnClickListener { showEditIdentityDialog() }
+        binding.cardIdentity.setOnClickListener { showEditNameDialog() }
+        binding.btnSettings.setOnClickListener { showSettingsDialog() }
+        binding.btnFixRadio.setOnClickListener { handleFixRadio() }
 
-        binding.btnToggleAdv.setOnClickListener {
-            val state = engine.currentSnapshot().advState
-            if (state == AdvState.ADVERTISING || state == AdvState.STARTING) {
-                engine.stopAdvertising()
+        binding.btnRefresh.setOnClickListener {
+            if (engine.hasBlePermissions()) {
+                engine.startScan()
             } else {
-                ensurePermissionsAndStartRadio()
+                ensurePermissionsAndStart()
             }
         }
 
@@ -72,7 +132,8 @@ class MainActivity : AppCompatActivity(), BleCallEngine.Listener {
                 engine.acceptCall()
                 startActivity(Intent(this, DialerActivity::class.java))
             } else {
-                requestMicForAccept.launch(Manifest.permission.RECORD_AUDIO)
+                pendingCallPeer = null
+                requestMicForCall.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
 
@@ -80,7 +141,7 @@ class MainActivity : AppCompatActivity(), BleCallEngine.Listener {
             engine.endCall()
         }
 
-        binding.btnDialer.setOnClickListener {
+        binding.btnReturnCall.setOnClickListener {
             startActivity(Intent(this, DialerActivity::class.java))
         }
 
@@ -88,67 +149,122 @@ class MainActivity : AppCompatActivity(), BleCallEngine.Listener {
             startActivity(Intent(this, ContactsActivity::class.java))
         }
 
-        ensurePermissionsAndStartRadio()
+        ensurePermissionsAndStart()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleTargetIntent(intent)
+        if (engine.hasBlePermissions()) {
+            engine.startScan()
+        }
     }
 
     override fun onStart() {
         super.onStart()
         engine.addListener(this)
+        updateContactsButton()
+        if (engine.hasBlePermissions() && !engine.currentSnapshot().isConnected) {
+            if (engine.currentSnapshot().advState == AdvState.STOPPED) {
+                engine.startAdvertising()
+            }
+            if (!engine.currentSnapshot().isScanning) {
+                engine.startScan()
+            }
+        }
     }
 
     override fun onStop() {
         super.onStop()
         engine.removeListener(this)
+        if (isFinishing) {
+            engine.stopScan()
+        }
     }
 
     override fun onSnapshotChanged(snapshot: EngineSnapshot) {
-        val badgeText: String
-        val badgeColor: Int
-        when (snapshot.advState) {
-            AdvState.ADVERTISING -> {
-                badgeText = "LIVE"
-                badgeColor = R.color.blueble_success
-                binding.btnToggleAdv.text = "Stop Radio"
-            }
-            AdvState.STARTING -> {
-                badgeText = "STARTING"
-                badgeColor = R.color.blueble_warn
-                binding.btnToggleAdv.text = "Stop Radio"
-            }
-            AdvState.ERROR -> {
-                badgeText = "ERROR"
-                badgeColor = R.color.blueble_danger
-                binding.btnToggleAdv.text = "Retry Radio"
-            }
-            AdvState.STOPPED -> {
-                badgeText = "OFF"
-                badgeColor = R.color.blueble_muted
-                binding.btnToggleAdv.text = "Start Radio"
-            }
-        }
+        val contacts = prefs.getContacts()
 
-        binding.tvAdvBadge.text = badgeText
-        binding.tvAdvBadge.setTextColor(ContextCompat.getColor(this, badgeColor))
+        val dotColor = when (snapshot.advState) {
+            AdvState.ADVERTISING -> R.color.blueble_success
+            AdvState.STARTING -> R.color.blueble_warn
+            AdvState.ERROR -> R.color.blueble_danger
+            AdvState.STOPPED -> R.color.blueble_muted
+        }
+        binding.viewStatusDot.backgroundTintList =
+            ColorStateList.valueOf(ContextCompat.getColor(this, dotColor))
         binding.tvAdvStatus.text = snapshot.advMessage
 
-        binding.tvLinkSummary.text = if (snapshot.isConnected) {
-            val peer = snapshot.peerId ?: snapshot.peerName ?: snapshot.peerAddress ?: "Peer"
-            val call = if (snapshot.callState == CallState.ACTIVE) " • Call active" else ""
-            "Connected ($peer, ${snapshot.linkRole}, MTU ${snapshot.mtu})$call"
-        } else {
-            "No peer connected"
-        }
+        val needsFix = snapshot.advState == AdvState.ERROR || !engine.hasBlePermissions()
+        binding.btnFixRadio.visibility = if (needsFix) View.VISIBLE else View.GONE
 
+        // Incoming call banner
         if (snapshot.callState == CallState.INCOMING_RINGING) {
             binding.cardIncomingCall.visibility = View.VISIBLE
-            val caller = snapshot.peerId ?: snapshot.peerName ?: "BLE Peer"
-            binding.tvIncomingCaller.text = "Incoming call from $caller"
+            binding.tvIncomingCaller.text = snapshot.displayPeerName(contacts)
         } else {
             binding.cardIncomingCall.visibility = View.GONE
         }
+
+        // Active / connected banner
+        if (snapshot.isConnected && snapshot.callState != CallState.INCOMING_RINGING) {
+            binding.cardActiveCall.visibility = View.VISIBLE
+            val peerName = snapshot.displayPeerName(contacts)
+            binding.tvActiveCallTitle.text = if (snapshot.callState == CallState.ACTIVE) {
+                "On a call with $peerName"
+            } else {
+                "Connected to $peerName"
+            }
+            binding.tvActiveCallSubtitle.text = if (snapshot.callState == CallState.ACTIVE) {
+                "Tap to open call controls"
+            } else {
+                "Tap to call or send a message"
+            }
+        } else {
+            binding.cardActiveCall.visibility = View.GONE
+        }
+
+        // Nearby people list
+        binding.btnRefresh.setText(if (snapshot.isScanning) R.string.btn_searching else R.string.btn_refresh)
+        binding.btnRefresh.isEnabled = !snapshot.isScanning
+        peerAdapter.submitList(snapshot.discoveredPeers, contacts, targetPeerId)
+
+        val empty = snapshot.discoveredPeers.isEmpty()
+        binding.cardEmptyNearby.visibility = if (empty) View.VISIBLE else View.GONE
+        binding.pbSearching.visibility = if (snapshot.isScanning && empty) View.VISIBLE else View.GONE
+        binding.tvNoPeers.text = if (snapshot.isScanning) {
+            "Looking for people nearby…\nAsk the other person to open BlueBLE."
+        } else {
+            getString(R.string.empty_nearby)
+        }
+
+        settingsTestBtn?.text = if (snapshot.isLoopbackRunning) "Stop Mic Test" else "Check Microphone"
     }
 
-    private fun ensurePermissionsAndStartRadio() {
+    private fun handleTargetIntent(intent: Intent?) {
+        targetPeerId = intent?.getStringExtra("peerId")?.trim()?.takeIf { it.isNotEmpty() }
+        val targetName = intent?.getStringExtra("peerName")?.trim()?.takeIf { it.isNotEmpty() }
+        if (targetPeerId != null) {
+            val label = targetName ?: targetPeerId
+            binding.tvTargetHint.visibility = View.VISIBLE
+            binding.tvTargetHint.text = "Looking for $label nearby…"
+        } else {
+            binding.tvTargetHint.visibility = View.GONE
+        }
+    }
+
+    private fun handleFixRadio() {
+        if (!engine.hasBlePermissions()) {
+            ensurePermissionsAndStart()
+            return
+        }
+        val btIntent = Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
+        runCatching { requestEnableBt.launch(btIntent) }
+            .onFailure { engine.startAdvertising() }
+    }
+
+    private fun ensurePermissionsAndStart() {
         val needed = mutableListOf<String>()
         needed.addAll(engine.requiredBlePermissions())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -159,41 +275,128 @@ class MainActivity : AppCompatActivity(), BleCallEngine.Listener {
         }
         if (missing.isEmpty()) {
             engine.startAdvertising()
+            engine.startScan()
         } else {
             requestStartupPermissions.launch(missing.toTypedArray())
         }
     }
 
     private fun renderIdentity() {
-        binding.tvLocalPeerId.text = engine.getLocalPeerId()
-        binding.tvLocalName.text = engine.getLocalName()
+        val name = engine.getLocalName()
+        binding.tvLocalName.text = name
+        binding.tvLocalAvatar.text = name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "M"
     }
 
-    private fun showEditIdentityDialog() {
+    private fun updateContactsButton() {
+        val count = prefs.getContacts().size
+        binding.btnContacts.text = if (count > 0) {
+            "Saved People ($count)"
+        } else {
+            getString(R.string.btn_saved_people)
+        }
+    }
+
+    private fun showEditNameDialog() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = (20 * resources.displayMetrics.density).toInt()
+            val pad = (22 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad / 2, pad, 0)
         }
-        val etId = EditText(this).apply {
-            hint = "Peer ID (e.g. UT-1234)"
-            setText(engine.getLocalPeerId())
-        }
         val etName = EditText(this).apply {
-            hint = "Display name"
+            hint = "Your name (e.g. Grandpa, Mom)"
             setText(engine.getLocalName())
+            setSingleLine()
         }
-        container.addView(etId)
         container.addView(etName)
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("Edit Node Identity")
+            .setTitle("Your Name")
+            .setMessage("This is the name other people see when you are nearby.")
             .setView(container)
             .setPositiveButton("Save") { _, _ ->
-                engine.updateIdentity(etId.text.toString(), etName.text.toString())
+                engine.updateIdentity(engine.getLocalPeerId(), etName.text.toString())
                 renderIdentity()
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun showSettingsDialog() {
+        val view = LayoutInflater.from(this).inflate(R.layout.dialog_settings, null)
+        val etName = view.findViewById<TextInputEditText>(R.id.etSettingsName)
+        val tvCode = view.findViewById<TextView>(R.id.tvSettingsCode)
+        val tvMicLabel = view.findViewById<TextView>(R.id.tvSettingsMicLabel)
+        val sliderGain = view.findViewById<Slider>(R.id.sliderSettingsGain)
+        val btnTestMic = view.findViewById<MaterialButton>(R.id.btnSettingsTestMic)
+        val switchVisible = view.findViewById<MaterialSwitch>(R.id.switchVisible)
+        val btnTech = view.findViewById<MaterialButton>(R.id.btnTechnicalInfo)
+
+        settingsTestBtn = btnTestMic
+
+        etName.setText(engine.getLocalName())
+        tvCode.text = "Your phone code: ${engine.getLocalPeerId()}"
+
+        val currentGain = engine.currentSnapshot().micGain
+        sliderGain.value = currentGain
+        tvMicLabel.text = "Microphone loudness: ${loudnessLabel(currentGain)}"
+        sliderGain.addOnChangeListener { _, value, fromUser ->
+            tvMicLabel.text = "Microphone loudness: ${loudnessLabel(value)}"
+            if (fromUser) engine.setMicGain(value)
+        }
+
+        btnTestMic.text = if (engine.currentSnapshot().isLoopbackRunning) "Stop Mic Test" else "Check Microphone"
+        btnTestMic.setOnClickListener {
+            if (engine.currentSnapshot().isLoopbackRunning) {
+                engine.stopLoopbackTest()
+            } else if (engine.hasMicPermission()) {
+                engine.startLoopbackTest()
+            } else {
+                requestMicForTest.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+
+        val isAdv = engine.currentSnapshot().advState == AdvState.ADVERTISING ||
+            engine.currentSnapshot().advState == AdvState.STARTING
+        switchVisible.isChecked = isAdv
+        switchVisible.setOnCheckedChangeListener { _, checked ->
+            if (checked) engine.startAdvertising() else engine.stopAdvertising()
+        }
+
+        btnTech.setOnClickListener {
+            val s = engine.currentSnapshot()
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Technical details")
+                .setMessage(
+                    "Code: ${engine.getLocalPeerId()}\n" +
+                        "Role: ${s.linkRole}\n" +
+                        "MTU: ${s.mtu} B (voice needs 171+ B)\n" +
+                        "PHY: ${s.phyLabel}\n" +
+                        "Two-way link: ${if (s.notifyReady) "Yes" else "No"}\n" +
+                        "Packets TX/RX/Drop: ${s.txPackets}/${s.rxPackets}/${s.droppedPackets}"
+                )
+                .setPositiveButton("OK", null)
+                .show()
+        }
+
+        val dialog: AlertDialog = MaterialAlertDialogBuilder(this)
+            .setView(view)
+            .setPositiveButton("Save") { _, _ ->
+                engine.updateIdentity(engine.getLocalPeerId(), etName.text?.toString().orEmpty())
+                renderIdentity()
+            }
+            .setNegativeButton("Close", null)
+            .setOnDismissListener {
+                settingsTestBtn = null
+                engine.stopLoopbackTest()
+            }
+            .create()
+        dialog.show()
+    }
+
+    private fun loudnessLabel(gain: Float): String = when {
+        gain < 1.0f -> "Quiet"
+        gain <= 2.0f -> "Normal"
+        gain <= 3.0f -> "Loud"
+        else -> "Very loud"
     }
 }

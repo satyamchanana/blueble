@@ -1,34 +1,37 @@
 package com.blueble
 
 import android.Manifest
+import android.content.res.ColorStateList
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.blueble.databinding.ActivityDialerBinding
-import java.text.SimpleDateFormat
-import java.util.Date
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.util.Locale
 
 class DialerActivity : AppCompatActivity(), BleCallEngine.Listener {
 
     private lateinit var binding: ActivityDialerBinding
     private lateinit var engine: BleCallEngine
-    private lateinit var peerAdapter: PeerAdapter
+    private lateinit var prefs: PeerPrefs
+    private lateinit var messageAdapter: MessageAdapter
     private var pendingMicAction: (() -> Unit)? = null
-    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
-    private val requestBlePermissions = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        if (results.values.all { it }) {
-            engine.startScan()
-        } else {
-            binding.tvStatus.text = "Bluetooth permissions are required to scan"
+    private val timerHandler = Handler(Looper.getMainLooper())
+    private val timerRunnable = object : Runnable {
+        override fun run() {
+            updateTimerText(engine.currentSnapshot())
+            timerHandler.postDelayed(this, 1000L)
         }
     }
 
@@ -38,7 +41,7 @@ class DialerActivity : AppCompatActivity(), BleCallEngine.Listener {
         if (granted) {
             pendingMicAction?.invoke()
         } else {
-            binding.tvStatus.text = "Microphone permission is required for voice audio"
+            binding.tvCallState.text = "Allow microphone to talk"
         }
         pendingMicAction = null
     }
@@ -56,28 +59,16 @@ class DialerActivity : AppCompatActivity(), BleCallEngine.Listener {
         }
 
         engine = BleCallEngine.getInstance(this)
-        intent.getStringExtra("peerId")?.let { binding.etContactId.setText(it) }
+        prefs = PeerPrefs(this)
 
-        peerAdapter = PeerAdapter { peer ->
-            engine.connectToPeer(peer)
-        }
-        binding.rvPeers.layoutManager = LinearLayoutManager(this)
-        binding.rvPeers.adapter = peerAdapter
+        messageAdapter = MessageAdapter()
+        binding.rvMessages.layoutManager = LinearLayoutManager(this)
+        binding.rvMessages.adapter = messageAdapter
 
         binding.btnBack.setOnClickListener { finish() }
 
-        binding.btnScan.setOnClickListener {
-            if (engine.currentSnapshot().isScanning) {
-                engine.stopScan("Scan stopped")
-            } else if (engine.hasBlePermissions()) {
-                engine.startScan()
-            } else {
-                requestBlePermissions.launch(engine.requiredBlePermissions())
-            }
-        }
-
-        binding.btnDisconnect.setOnClickListener {
-            engine.disconnect()
+        binding.btnSavePerson.setOnClickListener {
+            showSavePersonDialog()
         }
 
         binding.btnStartVoice.setOnClickListener {
@@ -86,6 +77,10 @@ class DialerActivity : AppCompatActivity(), BleCallEngine.Listener {
 
         binding.btnAcceptCall.setOnClickListener {
             withMicPermission { engine.acceptCall() }
+        }
+
+        binding.btnDeclineCall.setOnClickListener {
+            engine.endCall()
         }
 
         binding.btnEndVoice.setOnClickListener {
@@ -100,19 +95,9 @@ class DialerActivity : AppCompatActivity(), BleCallEngine.Listener {
             engine.toggleSpeaker()
         }
 
-        binding.sliderGain.value = engine.currentSnapshot().micGain
-        binding.sliderGain.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) {
-                engine.setMicGain(value)
-            }
-        }
-
-        binding.btnTestMic.setOnClickListener {
-            if (engine.currentSnapshot().isLoopbackRunning) {
-                engine.stopLoopbackTest()
-            } else {
-                withMicPermission { engine.startLoopbackTest() }
-            }
+        binding.btnDisconnect.setOnClickListener {
+            engine.disconnect()
+            finish()
         }
 
         binding.btnSendMsg.setOnClickListener {
@@ -127,60 +112,122 @@ class DialerActivity : AppCompatActivity(), BleCallEngine.Listener {
     override fun onStart() {
         super.onStart()
         engine.addListener(this)
+        timerHandler.post(timerRunnable)
     }
 
     override fun onStop() {
         super.onStop()
+        timerHandler.removeCallbacks(timerRunnable)
         engine.removeListener(this)
-        if (isFinishing) {
-            engine.stopScan()
-            engine.stopLoopbackTest()
-        }
     }
 
     override fun onSnapshotChanged(snapshot: EngineSnapshot) {
-        binding.tvStatus.text = snapshot.statusMessage
-        binding.btnScan.setText(if (snapshot.isScanning) R.string.btn_stop_scan else R.string.btn_scan)
-        binding.btnDisconnect.isEnabled = snapshot.isConnected
-
-        val targetId = binding.etContactId.text?.toString()
-        peerAdapter.submitList(snapshot.discoveredPeers, targetId)
-        binding.tvNoPeers.visibility = if (snapshot.discoveredPeers.isEmpty()) View.VISIBLE else View.GONE
-
-        if (snapshot.isConnected) {
-            val label = snapshot.peerId ?: snapshot.peerName ?: snapshot.peerAddress ?: "Peer"
-            binding.tvPeerConnected.text = "Connected: $label"
+        val contacts = prefs.getContacts()
+        val displayName = snapshot.displayPeerName(contacts)
+        binding.tvPeerConnected.text = if (snapshot.isConnected || snapshot.peerName != null || snapshot.peerId != null) {
+            displayName
         } else {
-            binding.tvPeerConnected.text = "Not connected"
+            "Not connected"
         }
-        val notifyText = if (snapshot.notifyReady) "Duplex ON" else "1-Way"
-        binding.tvTelemetry.text =
-            "Role: ${snapshot.linkRole} • MTU: ${snapshot.mtu} B • PHY: ${snapshot.phyLabel} • $notifyText"
-        binding.tvPacketStats.text =
-            "TX: ${snapshot.txPackets} • RX: ${snapshot.rxPackets} • Dropped: ${snapshot.droppedPackets}"
+        binding.tvPeerAvatar.text =
+            displayName.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "P"
 
-        val callActive = snapshot.callState == CallState.ACTIVE
-        binding.btnAcceptCall.visibility =
-            if (snapshot.callState == CallState.INCOMING_RINGING) View.VISIBLE else View.GONE
-        binding.btnStartVoice.isEnabled = snapshot.isConnected && !callActive
-        binding.btnEndVoice.isEnabled = snapshot.callState != CallState.IDLE
+        // Offer 1-tap Save when connected to someone with a code who isn't saved yet
+        val peerId = snapshot.peerId
+        val alreadySaved = peerId != null && contacts.any { it.contactId.equals(peerId, ignoreCase = true) }
+        binding.btnSavePerson.visibility = if (peerId != null && !alreadySaved) View.VISIBLE else View.GONE
+
+        // Friendly call state text
+        binding.tvCallState.text = when {
+            !snapshot.isConnected -> snapshot.statusMessage
+            snapshot.callState == CallState.ACTIVE -> "On a call"
+            snapshot.callState == CallState.INCOMING_RINGING -> "Incoming call…"
+            snapshot.callState == CallState.OUTGOING_RINGING -> "Ringing…"
+            else -> "Ready to call or message"
+        }
+
+        updateTimerText(snapshot)
+
+        // Show gentle hint only if connection quality might hurt voice
+        if (snapshot.isConnected && snapshot.mtu < UTConstants.MIN_VOICE_MTU) {
+            binding.tvSignalHint.visibility = View.VISIBLE
+            binding.tvSignalHint.text = "Weak connection — move a little closer"
+        } else if (snapshot.isConnected && !snapshot.notifyReady && snapshot.callState == CallState.IDLE) {
+            binding.tvSignalHint.visibility = View.VISIBLE
+            binding.tvSignalHint.text = "Setting up voice connection…"
+        } else {
+            binding.tvSignalHint.visibility = View.GONE
+        }
+
+        // Toggle controls based on call state so only relevant big buttons appear
+        val isIncoming = snapshot.callState == CallState.INCOMING_RINGING
+        val isActiveOrRingingOut =
+            snapshot.callState == CallState.ACTIVE || snapshot.callState == CallState.OUTGOING_RINGING
+
+        binding.layoutIncomingControls.visibility = if (isIncoming) View.VISIBLE else View.GONE
+        binding.layoutActiveAudio.visibility = if (isActiveOrRingingOut) View.VISIBLE else View.GONE
+        binding.btnEndVoice.visibility = if (isActiveOrRingingOut) View.VISIBLE else View.GONE
+        binding.btnStartVoice.visibility = if (!isIncoming && !isActiveOrRingingOut) View.VISIBLE else View.GONE
+        binding.btnStartVoice.isEnabled = snapshot.isConnected
+        binding.btnDisconnect.visibility = if (snapshot.isConnected && !isActiveOrRingingOut && !isIncoming) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+
+        // Mute & Speaker visual feedback
         binding.btnMute.setText(if (snapshot.isMuted) R.string.btn_unmute else R.string.btn_mute)
+        binding.btnMute.setIconResource(if (snapshot.isMuted) R.drawable.ic_mic_off else R.drawable.ic_mic)
+        val muteBg = if (snapshot.isMuted) R.color.blueble_danger_soft else R.color.blueble_surface_subtle
+        binding.btnMute.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, muteBg))
+
         binding.btnSpeaker.setText(if (snapshot.isSpeakerOn) R.string.btn_earpiece else R.string.btn_speaker)
+        val spkBg = if (snapshot.isSpeakerOn) R.color.blueble_primary_soft else R.color.blueble_surface_subtle
+        binding.btnSpeaker.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, spkBg))
 
-        binding.tvGainLabel.text =
-            String.format(Locale.US, "Mic Gain: %.2fx (AEC + NS enabled if supported)", snapshot.micGain)
-        binding.pbMicLevel.setProgressCompat((snapshot.micLevel * 100f).toInt().coerceIn(0, 100), false)
-        binding.btnTestMic.setText(if (snapshot.isLoopbackRunning) R.string.btn_stop_test else R.string.btn_test_mic)
+        // Messages
+        binding.tvNoMessages.visibility = if (snapshot.messages.isEmpty()) View.VISIBLE else View.GONE
+        messageAdapter.submitList(snapshot.messages)
+    }
 
-        if (snapshot.messages.isEmpty()) {
-            binding.tvMessages.text = "No messages yet."
+    private fun updateTimerText(snapshot: EngineSnapshot) {
+        if (snapshot.callState == CallState.ACTIVE && snapshot.callStartedAtMs > 0L) {
+            val elapsedSec = ((System.currentTimeMillis() - snapshot.callStartedAtMs) / 1000L).coerceAtLeast(0L)
+            val mins = elapsedSec / 60L
+            val secs = elapsedSec % 60L
+            binding.tvCallTimer.visibility = View.VISIBLE
+            binding.tvCallTimer.text = String.format(Locale.US, "%02d:%02d", mins, secs)
         } else {
-            binding.tvMessages.text = snapshot.messages.joinToString("\n") { msg ->
-                val arrow = if (msg.incoming) "←" else "→"
-                val time = timeFormat.format(Date(msg.timestampMs))
-                "[$time] $arrow ${msg.fromPeer}: ${msg.text}"
-            }
+            binding.tvCallTimer.visibility = View.GONE
         }
+    }
+
+    private fun showSavePersonDialog() {
+        val snapshot = engine.currentSnapshot()
+        val peerId = snapshot.peerId ?: return
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (22 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val etName = EditText(this).apply {
+            hint = "Name (e.g. Grandma, Rahul)"
+            setText(snapshot.peerName?.takeIf { !it.equals("BlueBLE Peer", ignoreCase = true) }.orEmpty())
+            setSingleLine()
+        }
+        container.addView(etName)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Save person")
+            .setMessage("Save $peerId to your Saved People list?")
+            .setView(container)
+            .setPositiveButton("Save") { _, _ ->
+                val clean = etName.text.toString().trim().ifEmpty { peerId }
+                prefs.addContact(Contact(clean, peerId))
+                onSnapshotChanged(engine.currentSnapshot())
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun withMicPermission(action: () -> Unit) {

@@ -2,10 +2,21 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="blueble_primary">#FF1D6EF5</color>
-    <color name="blueble_accent">#FF00BFA5</color>
-    <color name="blueble_danger">#FFD93025</color>
-    <color name="blueble_warn">#FFE37400</color>
-    <color name="blueble_success">#FF188038</color>
-    <color name="blueble_muted">#FF6E7781</color>
+    <color name="blueble_primary">#FF1A66E8</color>
+    <color name="blueble_primary_soft">#FFE8F0FE</color>
+    <color name="blueble_accent">#FF00897B</color>
+    <color name="blueble_danger">#FFC5221F</color>
+    <color name="blueble_danger_soft">#FFFCE8E6</color>
+    <color name="blueble_warn">#FFB06000</color>
+    <color name="blueble_warn_soft">#FFFEF7E0</color>
+    <color name="blueble_success">#FF16803C</color>
+    <color name="blueble_success_soft">#FFE6F4EA</color>
+    <color name="blueble_muted">#FF5F6368</color>
+    <color name="blueble_surface_subtle">#FFF1F3F4</color>
+    <color name="blueble_avatar_bg">#FFE8F0FE</color>
+    <color name="blueble_avatar_text">#FF1A66E8</color>
+    <color name="blueble_bubble_in">#FFF1F3F4</color>
+    <color name="blueble_bubble_in_text">#FF202124</color>
+    <color name="blueble_bubble_out">#FF1A66E8</color>
+    <color name="blueble_bubble_out_text">#FFFFFFFF</color>
 </resources>

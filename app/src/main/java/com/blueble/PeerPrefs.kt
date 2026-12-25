@@ -29,12 +29,12 @@ class PeerPrefs(context: Context) {
         get() {
             val saved = prefs.getString(KEY_LOCAL_NAME, null)
             if (!saved.isNullOrBlank()) return saved
-            val fallback = (Build.MODEL ?: "BlueBLE").trim().take(18)
+            val fallback = (Build.MODEL ?: "My Phone").trim().take(18)
             prefs.edit().putString(KEY_LOCAL_NAME, fallback).apply()
             return fallback
         }
         set(value) {
-            val clean = value.trim().take(24).ifEmpty { "BlueBLE" }
+            val clean = value.trim().take(24).ifEmpty { "My Phone" }
             prefs.edit().putString(KEY_LOCAL_NAME, clean).apply()
         }
 
@@ -49,16 +49,7 @@ class PeerPrefs(context: Context) {
         }
 
     fun getContacts(): List<Contact> {
-        val raw = prefs.getString(KEY_CONTACTS, null)
-        if (raw == null) {
-            val defaults = listOf(
-                Contact("Alpha Station", "UT-001"),
-                Contact("Bravo Station", "UT-002"),
-                Contact("Charlie Station", "UT-003")
-            )
-            saveContacts(defaults)
-            return defaults
-        }
+        val raw = prefs.getString(KEY_CONTACTS, null) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             buildList {
@@ -70,6 +61,11 @@ class PeerPrefs(context: Context) {
                 }
             }
         }.getOrDefault(emptyList())
+    }
+
+    fun findContactName(peerId: String?): String? {
+        if (peerId.isNullOrBlank()) return null
+        return getContacts().firstOrNull { it.contactId.equals(peerId, ignoreCase = true) }?.name
     }
 
     fun saveContacts(contacts: List<Contact>) {

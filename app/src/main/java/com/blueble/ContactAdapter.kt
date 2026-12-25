@@ -14,6 +14,7 @@ class ContactAdapter(
 ) : RecyclerView.Adapter<ContactAdapter.ViewHolder>() {
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+        val avatar: TextView = view.findViewById(R.id.tvAvatar)
         val name: TextView = view.findViewById(R.id.tvName)
         val id: TextView = view.findViewById(R.id.tvId)
         val btnDelete: MaterialButton = view.findViewById(R.id.btnDelete)
@@ -31,8 +32,9 @@ class ContactAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val contact = contacts[position]
+        holder.avatar.text = contact.name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "P"
         holder.name.text = contact.name
-        holder.id.text = contact.contactId
+        holder.id.text = "Code: ${contact.contactId}"
         holder.itemView.setOnClickListener { onClick(contact) }
         holder.btnDelete.setOnClickListener { onDelete(contact) }
     }

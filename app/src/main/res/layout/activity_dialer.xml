@@ -12,6 +12,7 @@
         android:orientation="vertical"
         android:padding="20dp">
 
+        <!-- Top Bar -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -21,105 +22,211 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnBack"
                 style="@style/Widget.Material3.Button.IconButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:contentDescription="Back"
-                app:icon="@android:drawable/ic_menu_revert" />
+                app:icon="@drawable/ic_back" />
 
-            <TextView
+            <View
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="4dp"
-                android:text="@string/dialer_title"
-                android:textSize="22sp"
-                android:textStyle="bold" />
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSavePerson"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:text="@string/save_person"
+                android:visibility="gone"
+                app:icon="@drawable/ic_add"
+                app:cornerRadius="22dp" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/tvStatus"
+        <!-- Centered Caller Hero -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="vertical"
+            android:gravity="center">
+
+            <TextView
+                android:id="@+id/tvPeerAvatar"
+                android:layout_width="96dp"
+                android:layout_height="96dp"
+                android:background="@drawable/bg_circle_avatar"
+                android:gravity="center"
+                android:text="P"
+                android:textSize="38sp"
+                android:textStyle="bold"
+                android:textColor="@color/blueble_avatar_text" />
+
+            <TextView
+                android:id="@+id/tvPeerConnected"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center"
+                android:text="Nearby phone"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvCallState"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:text="Ready"
+                android:textSize="18sp"
+                android:textColor="?android:attr/textColorSecondary" />
+
+            <TextView
+                android:id="@+id/tvCallTimer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="00:00"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                android:textColor="@color/blueble_success"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvSignalHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="6dp"
+                android:background="@drawable/bg_bubble_in"
+                android:textSize="13sp"
+                android:textColor="@color/blueble_warn"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Primary Call Controls -->
+        <LinearLayout
+            android:id="@+id/layoutIncomingControls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAcceptCall"
+                android:layout_width="0dp"
+                android:layout_height="68dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="8dp"
+                android:text="@string/btn_answer"
+                android:textSize="19sp"
+                android:textColor="@color/white"
+                app:icon="@drawable/ic_phone"
+                app:iconTint="@color/white"
+                app:cornerRadius="34dp"
+                app:backgroundTint="@color/blueble_success" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnDeclineCall"
+                android:layout_width="0dp"
+                android:layout_height="68dp"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:text="@string/btn_decline"
+                android:textSize="19sp"
+                android:textColor="@color/white"
+                app:icon="@drawable/ic_phone_end"
+                app:iconTint="@color/white"
+                app:cornerRadius="34dp"
+                app:backgroundTint="@color/blueble_danger" />
+        </LinearLayout>
+
+        <!-- Active Call Audio Controls -->
+        <LinearLayout
+            android:id="@+id/layoutActiveAudio"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnMute"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="0dp"
+                android:layout_height="60dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="8dp"
+                android:text="@string/btn_mute"
+                android:textSize="16sp"
+                app:icon="@drawable/ic_mic"
+                app:cornerRadius="30dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSpeaker"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="0dp"
+                android:layout_height="60dp"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:text="@string/btn_speaker"
+                android:textSize="16sp"
+                app:icon="@drawable/ic_speaker"
+                app:cornerRadius="30dp" />
+        </LinearLayout>
+
+        <!-- Start Call Button (when connected & idle) -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnStartVoice"
+            android:layout_width="match_parent"
+            android:layout_height="68dp"
+            android:layout_marginTop="24dp"
+            android:text="@string/btn_call"
+            android:textSize="20sp"
+            android:textColor="@color/white"
+            app:icon="@drawable/ic_phone"
+            app:iconTint="@color/white"
+            app:iconGravity="textStart"
+            app:cornerRadius="34dp"
+            app:backgroundTint="@color/blueble_success" />
+
+        <!-- End Call Button (when ringing or active) -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnEndVoice"
+            android:layout_width="match_parent"
+            android:layout_height="68dp"
+            android:layout_marginTop="14dp"
+            android:text="@string/btn_end_call"
+            android:textSize="20sp"
+            android:textColor="@color/white"
+            android:visibility="gone"
+            app:icon="@drawable/ic_phone_end"
+            app:iconTint="@color/white"
+            app:iconGravity="textStart"
+            app:cornerRadius="34dp"
+            app:backgroundTint="@color/blueble_danger" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnDisconnect"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
             android:layout_marginTop="6dp"
-            android:text="Ready"
-            android:textSize="14sp"
-            android:textColor="@color/blueble_primary" />
+            android:text="@string/btn_disconnect"
+            android:textSize="15sp"
+            android:textColor="@color/blueble_danger" />
 
-        <!-- Discovery Card -->
+        <!-- Messages Card -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            app:cardCornerRadius="18dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="1dp"
-            app:strokeColor="?attr/colorOutlineVariant">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <com.google.android.material.textfield.TextInputLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="@string/dialer_hint">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etContactId"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="textCapCharacters" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginTop="12dp">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnScan"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/btn_scan" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnDisconnect"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/btn_disconnect"
-                        android:enabled="false" />
-                </LinearLayout>
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rvPeers"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:nestedScrollingEnabled="false" />
-
-                <TextView
-                    android:id="@+id/tvNoPeers"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Tap Scan Nearby to discover BlueBLE peers."
-                    android:textSize="12sp"
-                    android:textColor="?android:attr/textColorSecondary" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Link Telemetry Card -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            app:cardCornerRadius="18dp"
+            android:layout_marginTop="18dp"
+            android:layout_marginBottom="16dp"
+            app:cardCornerRadius="22dp"
             app:cardElevation="0dp"
             app:strokeWidth="1dp"
             app:strokeColor="?attr/colorOutlineVariant">
@@ -131,222 +238,65 @@
                 android:padding="16dp">
 
                 <TextView
-                    android:id="@+id/tvPeerConnected"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Not connected"
-                    android:textSize="15sp"
+                    android:text="Messages"
+                    android:textSize="16sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/tvTelemetry"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="Role: NONE • MTU: 23 • PHY: 1M"
-                    android:textSize="12sp"
-                    android:textColor="?android:attr/textColorSecondary" />
-
-                <TextView
-                    android:id="@+id/tvPacketStats"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="TX: 0 • RX: 0 • Dropped: 0"
-                    android:textSize="12sp"
-                    android:textColor="?android:attr/textColorSecondary" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Voice Call Card -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            app:cardCornerRadius="18dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="1dp"
-            app:strokeColor="?attr/colorOutlineVariant">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="VOICE &amp; AUDIO"
-                    android:textSize="11sp"
-                    android:letterSpacing="0.08"
-                    android:textColor="?android:attr/textColorSecondary" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnAcceptCall"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="@string/btn_accept_call"
-                    android:visibility="gone"
-                    app:backgroundTint="@color/blueble_success" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginTop="10dp">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnStartVoice"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginEnd="6dp"
-                        android:text="@string/btn_start_voice"
-                        app:backgroundTint="@color/blueble_success" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnEndVoice"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="6dp"
-                        android:text="@string/btn_end_voice"
-                        app:backgroundTint="@color/blueble_danger" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginTop="8dp">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnMute"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginEnd="6dp"
-                        android:text="@string/btn_mute" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSpeaker"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="6dp"
-                        android:text="@string/btn_speaker" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/tvGainLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="Mic Gain: 1.5x (AEC + NS enabled if supported)"
-                    android:textSize="12sp"
-                    android:textColor="?android:attr/textColorSecondary" />
-
-                <com.google.android.material.slider.Slider
-                    android:id="@+id/sliderGain"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:valueFrom="0.5"
-                    android:valueTo="4.0"
-                    android:stepSize="0.25"
-                    android:value="1.5" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Mic Level"
-                    android:textSize="12sp"
-                    android:textColor="?android:attr/textColorSecondary" />
-
-                <com.google.android.material.progressindicator.LinearProgressIndicator
-                    android:id="@+id/pbMicLevel"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:max="100"
-                    android:progress="0"
-                    app:trackCornerRadius="4dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnTestMic"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:id="@+id/tvNoMessages"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="@string/btn_test_mic" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- BLE Data Message Card -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:layout_marginBottom="16dp"
-            app:cardCornerRadius="18dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="1dp"
-            app:strokeColor="?attr/colorOutlineVariant">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="BLE DATA MESSAGES"
-                    android:textSize="11sp"
-                    android:letterSpacing="0.08"
+                    android:layout_marginBottom="6dp"
+                    android:gravity="center"
+                    android:text="@string/empty_messages"
+                    android:textSize="15sp"
                     android:textColor="?android:attr/textColorSecondary" />
 
-                <TextView
-                    android:id="@+id/tvMessages"
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvMessages"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:minHeight="48dp"
-                    android:text="No messages yet."
-                    android:textSize="13sp"
-                    android:textColor="?android:attr/textColorSecondary" />
+                    android:nestedScrollingEnabled="false" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:layout_marginTop="10dp">
+                    android:layout_marginTop="12dp">
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:hint="@string/msg_hint">
+                        android:hint="@string/msg_hint"
+                        app:boxCornerRadiusTopStart="24dp"
+                        app:boxCornerRadiusTopEnd="24dp"
+                        app:boxCornerRadiusBottomStart="24dp"
+                        app:boxCornerRadiusBottomEnd="24dp">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/etMessage"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:inputType="textCapSentences"
-                            android:maxLines="2" />
+                            android:maxLines="2"
+                            android:textSize="16sp" />
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSendMsg"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        style="@style/Widget.Material3.Button.IconButton.Filled"
+                        android:layout_width="52dp"
+                        android:layout_height="52dp"
                         android:layout_marginStart="8dp"
-                        android:text="@string/btn_send" />
+                        android:contentDescription="@string/btn_send"
+                        app:icon="@drawable/ic_send"
+                        app:iconTint="@color/white" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

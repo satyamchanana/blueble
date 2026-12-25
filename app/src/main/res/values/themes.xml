@@ -1,8 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Base.Theme.Blueble" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/blueble_primary</item>
         <item name="colorOnPrimary">@color/white</item>
         <item name="colorSecondary">@color/blueble_accent</item>
+        <item name="colorOnSecondary">@color/white</item>
     </style>
 
     <style name="Theme.Blueble" parent="Base.Theme.Blueble" />

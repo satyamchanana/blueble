@@ -89,7 +89,7 @@ class BleCallEngine private constructor(context: Context) {
     // Scanning + GATT Client (Central role)
     private var scanner: BluetoothLeScanner? = null
     private var scanCallback: ScanCallback? = null
-    private val scanTimeoutRunnable = Runnable { stopScan("Scan finished") }
+    private val scanTimeoutRunnable = Runnable { stopScan("Tap Refresh to look again") }
     private var bluetoothGatt: BluetoothGatt? = null
     private var clientCharacteristic: BluetoothGattCharacteristic? = null
     @Volatile private var clientNotifyReady = false
@@ -98,6 +98,7 @@ class BleCallEngine private constructor(context: Context) {
     // Active link metadata
     @Volatile private var linkRole = LinkRole.NONE
     @Volatile private var callState = CallState.IDLE
+    @Volatile private var pendingAutoCall = false
     @Volatile private var isMuted = false
     @Volatile private var isSpeakerOn = false
     @Volatile private var micGain = prefs.micGain
@@ -181,27 +182,27 @@ class BleCallEngine private constructor(context: Context) {
     fun startAdvertising(includeServiceData: Boolean = true) {
         if (!hasBlePermissions()) {
             updateSnapshot {
-                it.copy(advState = AdvState.ERROR, advMessage = "Bluetooth permissions needed")
+                it.copy(advState = AdvState.ERROR, advMessage = "Allow Bluetooth to be found nearby")
             }
             return
         }
         val adapter = btManager?.adapter
         if (adapter == null) {
             updateSnapshot {
-                it.copy(advState = AdvState.ERROR, advMessage = "Bluetooth not supported")
+                it.copy(advState = AdvState.ERROR, advMessage = "Bluetooth is not available on this phone")
             }
             return
         }
         if (!adapter.isEnabled) {
             updateSnapshot {
-                it.copy(advState = AdvState.ERROR, advMessage = "Turn on Bluetooth to advertise")
+                it.copy(advState = AdvState.ERROR, advMessage = "Turn on Bluetooth to call people nearby")
             }
             return
         }
         val adv = adapter.bluetoothLeAdvertiser
         if (adv == null) {
             updateSnapshot {
-                it.copy(advState = AdvState.ERROR, advMessage = "BLE Advertising unsupported")
+                it.copy(advState = AdvState.ERROR, advMessage = "This phone cannot be found over Bluetooth")
             }
             return
         }
@@ -210,7 +211,7 @@ class BleCallEngine private constructor(context: Context) {
         advertiser = adv
         startGattServerIfNeeded()
 
-        updateSnapshot { it.copy(advState = AdvState.STARTING, advMessage = "Starting radio...") }
+        updateSnapshot { it.copy(advState = AdvState.STARTING, advMessage = "Getting ready…") }
 
         val settings = AdvertiseSettings.Builder()
             .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
@@ -240,7 +241,7 @@ class BleCallEngine private constructor(context: Context) {
                 updateSnapshot {
                     it.copy(
                         advState = AdvState.ADVERTISING,
-                        advMessage = "Discoverable as ${prefs.localPeerId}"
+                        advMessage = "Ready — people nearby can call you"
                     )
                 }
             }
@@ -253,14 +254,14 @@ class BleCallEngine private constructor(context: Context) {
                     return
                 }
                 val reason = when (errorCode) {
-                    ADVERTISE_FAILED_DATA_TOO_LARGE -> "Payload too large"
-                    ADVERTISE_FAILED_TOO_MANY_ADVERTISERS -> "Too many advertisers"
-                    ADVERTISE_FAILED_ALREADY_STARTED -> "Already advertising"
-                    ADVERTISE_FAILED_FEATURE_UNSUPPORTED -> "Advertising unsupported"
-                    else -> "Error code $errorCode"
+                    ADVERTISE_FAILED_DATA_TOO_LARGE -> "Could not start discovery"
+                    ADVERTISE_FAILED_TOO_MANY_ADVERTISERS -> "Too many Bluetooth apps active"
+                    ADVERTISE_FAILED_ALREADY_STARTED -> "Already ready"
+                    ADVERTISE_FAILED_FEATURE_UNSUPPORTED -> "Not supported on this phone"
+                    else -> "Please try again"
                 }
                 updateSnapshot {
-                    it.copy(advState = AdvState.ERROR, advMessage = "Advertise failed: $reason")
+                    it.copy(advState = AdvState.ERROR, advMessage = reason)
                 }
             }
         }
@@ -274,14 +275,14 @@ class BleCallEngine private constructor(context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "startAdvertising exception", e)
             updateSnapshot {
-                it.copy(advState = AdvState.ERROR, advMessage = "Advertise error: ${e.message}")
+                it.copy(advState = AdvState.ERROR, advMessage = "Could not start Bluetooth discovery")
             }
         }
     }
 
     fun stopAdvertising() {
         stopAdvertisingInternal(resetGatt = false)
-        updateSnapshot { it.copy(advState = AdvState.STOPPED, advMessage = "Advertising stopped") }
+        updateSnapshot { it.copy(advState = AdvState.STOPPED, advMessage = "Hidden — others cannot find you") }
     }
 
     @SuppressLint("MissingPermission")
@@ -452,7 +453,7 @@ class BleCallEngine private constructor(context: Context) {
     @SuppressLint("MissingPermission")
     fun startScan(timeoutMs: Long = 12_000L) {
         if (!hasBlePermissions()) {
-            updateSnapshot { it.copy(statusMessage = "Bluetooth permissions required") }
+            updateSnapshot { it.copy(statusMessage = "Allow Bluetooth to find people nearby") }
             return
         }
         val adapter = btManager?.adapter
@@ -462,7 +463,7 @@ class BleCallEngine private constructor(context: Context) {
         }
         val leScanner = adapter.bluetoothLeScanner
         if (leScanner == null) {
-            updateSnapshot { it.copy(statusMessage = "BLE scanning unsupported") }
+            updateSnapshot { it.copy(statusMessage = "Search is not supported on this phone") }
             return
         }
 
@@ -495,14 +496,14 @@ class BleCallEngine private constructor(context: Context) {
                 updateSnapshot {
                     it.copy(
                         discoveredPeers = list,
-                        statusMessage = "Found ${list.size} BlueBLE peer(s)"
+                        statusMessage = if (list.size == 1) "Found 1 person nearby" else "Found ${list.size} people nearby"
                     )
                 }
             }
 
             override fun onScanFailed(errorCode: Int) {
                 updateSnapshot {
-                    it.copy(isScanning = false, statusMessage = "Scan failed (code $errorCode)")
+                    it.copy(isScanning = false, statusMessage = "Could not search nearby. Try again.")
                 }
             }
         }
@@ -521,7 +522,7 @@ class BleCallEngine private constructor(context: Context) {
             it.copy(
                 isScanning = true,
                 discoveredPeers = emptyList(),
-                statusMessage = "Scanning for BlueBLE peers..."
+                statusMessage = "Looking for people nearby…"
             )
         }
     }
@@ -539,32 +540,34 @@ class BleCallEngine private constructor(context: Context) {
             it.copy(
                 isScanning = false,
                 statusMessage = statusOverride
-                    ?: if (it.isScanning && count == 0) "No BlueBLE peers found" else it.statusMessage
+                    ?: if (it.isScanning && count == 0) "No one found nearby yet" else it.statusMessage
             )
         }
     }
 
     @SuppressLint("MissingPermission")
-    fun connectToPeer(peer: DiscoveredPeer) {
+    fun connectToPeer(peer: DiscoveredPeer, autoCall: Boolean = false) {
         if (!hasBlePermissions()) {
-            updateSnapshot { it.copy(statusMessage = "Bluetooth permissions required") }
+            updateSnapshot { it.copy(statusMessage = "Allow Bluetooth to connect") }
             return
         }
         stopScan()
         disconnect()
 
         linkRole = LinkRole.CENTRAL
+        pendingAutoCall = autoCall
         clientNotifyReady = false
         clientMtu = UTConstants.DEFAULT_MTU
         resetCounters()
 
+        val label = peer.displayName(prefs.getContacts())
         updateSnapshot {
             it.copy(
                 linkRole = LinkRole.CENTRAL,
                 peerAddress = peer.address,
                 peerName = peer.name,
                 peerId = peer.peerId,
-                statusMessage = "Connecting to ${peer.peerId ?: peer.name}..."
+                statusMessage = if (autoCall) "Calling $label…" else "Connecting to $label…"
             )
         }
 
@@ -578,6 +581,7 @@ class BleCallEngine private constructor(context: Context) {
 
     @SuppressLint("MissingPermission")
     fun disconnect() {
+        pendingAutoCall = false
         stopAudioAndService()
         val gatt = bluetoothGatt
         bluetoothGatt = null
@@ -614,7 +618,7 @@ class BleCallEngine private constructor(context: Context) {
                     it.copy(
                         isConnected = true,
                         linkRole = LinkRole.CENTRAL,
-                        statusMessage = "Connected. Negotiating MTU..."
+                        statusMessage = if (pendingAutoCall) "Calling…" else "Connecting…"
                     )
                 }
                 gatt.requestMtu(UTConstants.REQUESTED_MTU)
@@ -646,9 +650,9 @@ class BleCallEngine private constructor(context: Context) {
                 it.copy(
                     mtu = mtu,
                     statusMessage = if (voiceCapable) {
-                        "MTU $mtu bytes. Discovering service..."
+                        if (pendingAutoCall) "Calling…" else "Setting up connection…"
                     } else {
-                        "Low MTU ($mtu B) — voice needs ${UTConstants.MIN_VOICE_MTU}+ B"
+                        "Weak connection — move closer for voice"
                     }
                 )
             }
@@ -697,10 +701,14 @@ class BleCallEngine private constructor(context: Context) {
                 updateSnapshot {
                     it.copy(
                         notifyReady = false,
-                        statusMessage = "Connected (one-way legacy peer)"
+                        statusMessage = "Connected"
                     )
                 }
                 sendHello()
+                if (pendingAutoCall) {
+                    pendingAutoCall = false
+                    mainHandler.post { startCall() }
+                }
             }
         }
 
@@ -715,13 +723,17 @@ class BleCallEngine private constructor(context: Context) {
                     it.copy(
                         notifyReady = clientNotifyReady,
                         statusMessage = if (clientNotifyReady) {
-                            "Two-way BLE link ready"
+                            "Connected — ready to talk"
                         } else {
-                            "Notify subscribe failed ($status)"
+                            "Connected (messages only)"
                         }
                     )
                 }
                 sendHello()
+                if (pendingAutoCall) {
+                    pendingAutoCall = false
+                    mainHandler.post { startCall() }
+                }
             }
         }
 
@@ -802,13 +814,13 @@ class BleCallEngine private constructor(context: Context) {
 
             PacketType.DATA -> {
                 val text = packet.payloadAsUtf8()
-                val sender = snapshot.peerId ?: snapshot.peerName ?: "Peer"
+                val sender = snapshot.displayPeerName(prefs.getContacts())
                 addMessage(ChatMessage(sender, text, incoming = true, timestampMs = System.currentTimeMillis()))
                 updateSnapshot {
                     it.copy(
                         rxPackets = rxPackets.get(),
                         droppedPackets = droppedPackets.get(),
-                        statusMessage = "Message from $sender"
+                        statusMessage = "New message from $sender"
                     )
                 }
             }
@@ -825,10 +837,16 @@ class BleCallEngine private constructor(context: Context) {
                 val remoteId = parts.getOrNull(1)?.takeIf { it.isNotBlank() }
                 val remoteName = parts.getOrNull(2)?.takeIf { it.isNotBlank() }
                 updateSnapshot {
-                    it.copy(
+                    val updated = it.copy(
                         peerId = remoteId ?: it.peerId,
-                        peerName = remoteName ?: it.peerName,
-                        statusMessage = "Connected with ${remoteId ?: remoteName ?: "peer"}"
+                        peerName = remoteName ?: it.peerName
+                    )
+                    updated.copy(
+                        statusMessage = if (updated.callState == CallState.ACTIVE) {
+                            updated.statusMessage
+                        } else {
+                            "Connected with ${updated.displayPeerName(prefs.getContacts())}"
+                        }
                     )
                 }
             }
@@ -838,7 +856,8 @@ class BleCallEngine private constructor(context: Context) {
                 updateSnapshot {
                     it.copy(
                         callState = CallState.INCOMING_RINGING,
-                        statusMessage = "Incoming call from ${it.peerId ?: it.peerName ?: "peer"}"
+                        callStartedAtMs = 0L,
+                        statusMessage = "${it.displayPeerName(prefs.getContacts())} is calling…"
                     )
                 }
             }
@@ -846,9 +865,14 @@ class BleCallEngine private constructor(context: Context) {
             UTConstants.CMD_CALL_ACCEPT -> {
                 if (callState == CallState.OUTGOING_RINGING || callState == CallState.IDLE) {
                     callState = CallState.ACTIVE
+                    val startedAt = System.currentTimeMillis()
                     startFullDuplexAudio()
                     updateSnapshot {
-                        it.copy(callState = CallState.ACTIVE, statusMessage = "Call active")
+                        it.copy(
+                            callState = CallState.ACTIVE,
+                            callStartedAtMs = startedAt,
+                            statusMessage = "Call connected"
+                        )
                     }
                 }
             }
@@ -859,14 +883,15 @@ class BleCallEngine private constructor(context: Context) {
                 updateSnapshot {
                     it.copy(
                         callState = CallState.IDLE,
+                        callStartedAtMs = 0L,
                         micLevel = 0f,
-                        statusMessage = "Call ended by peer"
+                        statusMessage = "Call ended"
                     )
                 }
             }
 
             UTConstants.CMD_PING -> sendControl(UTConstants.CMD_PONG)
-            UTConstants.CMD_PONG -> updateSnapshot { it.copy(statusMessage = "Pong received from peer") }
+            UTConstants.CMD_PONG -> Unit
         }
     }
 
@@ -883,18 +908,18 @@ class BleCallEngine private constructor(context: Context) {
         val clean = text.trim()
         if (clean.isEmpty()) return
         if (!snapshot.isConnected) {
-            updateSnapshot { it.copy(statusMessage = "Connect to a peer first") }
+            updateSnapshot { it.copy(statusMessage = "Not connected to anyone yet") }
             return
         }
         val packet = UTPacket.data(seqCounter.getAndIncrement(), clean)
-        addMessage(ChatMessage(prefs.localPeerId, clean, incoming = false, timestampMs = System.currentTimeMillis()))
+        addMessage(ChatMessage(prefs.localName, clean, incoming = false, timestampMs = System.currentTimeMillis()))
         Thread {
             val ok = sendPacket(packet, reliable = true)
             updateSnapshot {
                 it.copy(
                     txPackets = txPackets.get(),
                     droppedPackets = droppedPackets.get(),
-                    statusMessage = if (ok) "Sent message" else "Send failed (check MTU/notify)"
+                    statusMessage = if (ok) "Message sent" else "Could not send — try moving closer"
                 )
             }
         }.start()
@@ -1004,37 +1029,51 @@ class BleCallEngine private constructor(context: Context) {
 
     fun startCall() {
         if (!snapshot.isConnected) {
-            updateSnapshot { it.copy(statusMessage = "Connect to a peer first") }
+            updateSnapshot { it.copy(statusMessage = "Pick someone nearby first") }
             return
         }
         if (!hasMicPermission()) {
-            updateSnapshot { it.copy(statusMessage = "Microphone permission required") }
+            updateSnapshot { it.copy(statusMessage = "Allow microphone to make calls") }
             return
         }
         stopLoopbackTest()
         resetCounters()
         sendControl(UTConstants.CMD_CALL_START)
         callState = CallState.ACTIVE
+        val startedAt = System.currentTimeMillis()
         startFullDuplexAudio()
         val status = if (activeMtu() < UTConstants.MIN_VOICE_MTU) {
-            "Call started, but MTU ${activeMtu()} is too low for voice"
+            "Move closer — weak connection for voice"
         } else {
-            "Voice call active"
+            "Call connected"
         }
-        updateSnapshot { it.copy(callState = CallState.ACTIVE, statusMessage = status) }
+        updateSnapshot {
+            it.copy(
+                callState = CallState.ACTIVE,
+                callStartedAtMs = startedAt,
+                statusMessage = status
+            )
+        }
     }
 
     fun acceptCall() {
         if (!snapshot.isConnected) return
         if (!hasMicPermission()) {
-            updateSnapshot { it.copy(statusMessage = "Microphone permission required") }
+            updateSnapshot { it.copy(statusMessage = "Allow microphone to answer calls") }
             return
         }
         stopLoopbackTest()
         sendControl(UTConstants.CMD_CALL_ACCEPT)
         callState = CallState.ACTIVE
+        val startedAt = System.currentTimeMillis()
         startFullDuplexAudio()
-        updateSnapshot { it.copy(callState = CallState.ACTIVE, statusMessage = "Voice call active") }
+        updateSnapshot {
+            it.copy(
+                callState = CallState.ACTIVE,
+                callStartedAtMs = startedAt,
+                statusMessage = "Call connected"
+            )
+        }
     }
 
     fun endCall() {
@@ -1046,6 +1085,7 @@ class BleCallEngine private constructor(context: Context) {
         updateSnapshot {
             it.copy(
                 callState = CallState.IDLE,
+                callStartedAtMs = 0L,
                 micLevel = 0f,
                 statusMessage = "Call ended"
             )
@@ -1077,7 +1117,7 @@ class BleCallEngine private constructor(context: Context) {
 
         isAudioRunning.set(true)
         applyAudioRouting()
-        CallService.start(appContext, snapshot.peerId ?: snapshot.peerName ?: "Peer")
+        CallService.start(appContext, snapshot.displayPeerName(prefs.getContacts()))
 
         recordThread = Thread({ runRecorderLoop() }, "BlueBLE-TX").apply { start() }
     }
@@ -1395,12 +1435,13 @@ class BleCallEngine private constructor(context: Context) {
                 peerId = it.peerId?.takeIf { !isNewPeer },
                 mtu = serverMtu,
                 notifyReady = notifyEnabled,
-                statusMessage = if (notifyEnabled) "Two-way BLE link ready" else "Peer connected: $name"
+                statusMessage = if (notifyEnabled) "Connected — ready to talk" else "Connected with $name"
             )
         }
     }
 
     private fun handleLinkDisconnected(message: String) {
+        pendingAutoCall = false
         stopAudioAndService()
         linkRole = LinkRole.NONE
         callState = CallState.IDLE
@@ -1417,6 +1458,7 @@ class BleCallEngine private constructor(context: Context) {
                 phyLabel = "1M",
                 notifyReady = false,
                 callState = CallState.IDLE,
+                callStartedAtMs = 0L,
                 micLevel = 0f,
                 statusMessage = message
             )

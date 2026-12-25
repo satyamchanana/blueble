@@ -22,6 +22,28 @@ data class DiscoveredPeer(
         rssi >= -88 -> "Weak"
         else -> "Very weak"
     }
+
+    fun distanceLabel(): String = when {
+        rssi >= -60 -> "Very close"
+        rssi >= -75 -> "Nearby"
+        rssi >= -88 -> "A bit far"
+        else -> "Far away"
+    }
+
+    fun displayName(savedContacts: List<Contact> = emptyList()): String {
+        val saved = peerId?.let { id ->
+            savedContacts.firstOrNull { it.contactId.equals(id, ignoreCase = true) }?.name
+        }
+        if (!saved.isNullOrBlank()) return saved
+        val cleanName = name.trim()
+        if (cleanName.isNotEmpty() &&
+            !cleanName.equals("BlueBLE Peer", ignoreCase = true) &&
+            !cleanName.equals("Unknown", ignoreCase = true)
+        ) {
+            return cleanName
+        }
+        return if (!peerId.isNullOrBlank()) "Phone $peerId" else "Nearby phone"
+    }
 }
 
 data class ChatMessage(
@@ -33,7 +55,7 @@ data class ChatMessage(
 
 data class EngineSnapshot(
     val advState: AdvState = AdvState.STOPPED,
-    val advMessage: String = "Advertising stopped",
+    val advMessage: String = "Off",
     val isScanning: Boolean = false,
     val discoveredPeers: List<DiscoveredPeer> = emptyList(),
     val linkRole: LinkRole = LinkRole.NONE,
@@ -45,6 +67,7 @@ data class EngineSnapshot(
     val phyLabel: String = "1M",
     val notifyReady: Boolean = false,
     val callState: CallState = CallState.IDLE,
+    val callStartedAtMs: Long = 0L,
     val isMuted: Boolean = false,
     val isSpeakerOn: Boolean = false,
     val micGain: Float = UTConstants.DEFAULT_MIC_GAIN,
@@ -55,4 +78,19 @@ data class EngineSnapshot(
     val isLoopbackRunning: Boolean = false,
     val statusMessage: String = "Ready",
     val messages: List<ChatMessage> = emptyList()
-)
+) {
+    fun displayPeerName(savedContacts: List<Contact> = emptyList()): String {
+        val saved = peerId?.let { id ->
+            savedContacts.firstOrNull { it.contactId.equals(id, ignoreCase = true) }?.name
+        }
+        if (!saved.isNullOrBlank()) return saved
+        val cleanName = peerName?.trim()
+        if (!cleanName.isNullOrEmpty() &&
+            !cleanName.equals("BlueBLE Peer", ignoreCase = true) &&
+            !cleanName.equals("Unknown", ignoreCase = true)
+        ) {
+            return cleanName
+        }
+        return if (!peerId.isNullOrBlank()) "Phone $peerId" else "Nearby phone"
+    }
+}
