@@ -1,335 +1,194 @@
 package com.blueble
 
 import android.Manifest
-import android.bluetooth.*
-import android.bluetooth.le.*
-import android.content.pm.PackageManager
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.AudioTrack
-import android.media.MediaRecorder
-import android.os.Build
 import android.os.Bundle
-import android.os.ParcelUuid
+import android.view.View
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.blueble.databinding.ActivityDialerBinding
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-class DialerActivity : AppCompatActivity() {
+class DialerActivity : AppCompatActivity(), BleCallEngine.Listener {
 
     private lateinit var binding: ActivityDialerBinding
-    private var bluetoothGatt: BluetoothGatt? = null
-    private val foundDevices = mutableListOf<BluetoothDevice>()
-    private var isScanning = false
+    private lateinit var engine: BleCallEngine
+    private lateinit var peerAdapter: PeerAdapter
+    private var pendingMicAction: (() -> Unit)? = null
+    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
-    private var writeCharacteristic: BluetoothGattCharacteristic? = null
-    private var isCallActive = false
-//    private var writeInProgress = false
-
-    private val requestPermissions = registerForActivityResult(
+    private val requestBlePermissions = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         if (results.values.all { it }) {
-            startScan()
+            engine.startScan()
         } else {
-            binding.tvStatus.text = "Bluetooth permissions are required to connect"
+            binding.tvStatus.text = "Bluetooth permissions are required to scan"
         }
     }
-
-    private fun ensurePermissionsThenScan() {
-        val needed = if (Build.VERSION.SDK_INT >= 31) {
-            arrayOf(
-                Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.BLUETOOTH_CONNECT
-            )
-        } else {
-            arrayOf(
-                Manifest.permission.ACCESS_FINE_LOCATION
-            )
-        }
-        val missing = needed.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isEmpty()) startScan() else requestPermissions.launch(missing.toTypedArray())
-    }
-
-    private fun startScan() {
-        if (isScanning) return
-
-        val btManager = getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager ?: return
-        val adapter = btManager.adapter ?: return
-        if (!adapter.isEnabled) {
-            binding.tvStatus.text = "Turn on Bluetooth first"
-            return
-        }
-        val scanner = adapter.bluetoothLeScanner ?: run {
-            binding.tvStatus.text = "Bluetooth LE scanning not supported"
-            return
-        }
-
-        foundDevices.clear()
-        binding.tvStatus.text = "Scanning..."
-        isScanning = true
-
-        val callback = object : ScanCallback() {
-            @Suppress("MissingPermission")
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                val device = result.device
-                if (foundDevices.none { it.address == device.address }) {
-                    foundDevices.add(device)
-                    runOnUiThread {
-                        binding.tvStatus.text = "Found ${foundDevices.size} device(s) nearby"
-                    }
-                }
-            }
-        }
-
-        val filter = ScanFilter.Builder()
-            .setServiceUuid(ParcelUuid(UTConstants.SERVICE_UUID))
-            .build()
-        val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-            .build()
-
-        @Suppress("MissingPermission")
-        scanner.startScan(listOf(filter), settings, callback)
-
-        // Stop after 5 seconds for now
-        binding.tvStatus.postDelayed({
-            @Suppress("MissingPermission")
-            scanner.stopScan(callback)
-            isScanning = false
-            if (foundDevices.isNotEmpty()) {
-                connectToDevice(foundDevices[0])
-            } else {
-                binding.tvStatus.text = "No UT devices found"
-            }
-        }, 5000)
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        binding = ActivityDialerBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        intent.getStringExtra("peerId")?.let { binding.etContactId.setText(it) }
-
-        binding.btnCall.setOnClickListener {
-            ensurePermissionsThenScan()
-        }
-        binding.btnTestMic.setOnClickListener {
-            ensureMicPermissionThenTest()
-        }
-
-        binding.btnStartVoice.setOnClickListener { startVoiceStream() }
-        binding.btnEndVoice.setOnClickListener { stopVoiceStream() }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        @Suppress("MissingPermission")
-        bluetoothGatt?.close()
-        bluetoothGatt = null
-    }
-
-    @Suppress("MissingPermission")
-    private fun connectToDevice(device: BluetoothDevice) {
-        binding.tvStatus.text = "Connecting to ${device.address}..."
-
-        val gattCallback = object : BluetoothGattCallback() {
-            override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
-                if (newState == BluetoothProfile.STATE_CONNECTED) {
-                    runOnUiThread { binding.tvStatus.text = "Connected. Requesting MTU..." }
-                    gatt.requestMtu(247)
-                    gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
-                } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                    runOnUiThread { binding.tvStatus.text = "Disconnected" }
-                    gatt.close()
-                    bluetoothGatt = null
-                    writeCharacteristic = null
-                }
-            }
-
-            override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
-                runOnUiThread {
-                    binding.tvStatus.text = "MTU negotiated: $mtu bytes. Discovering services..."
-                }
-                gatt.discoverServices()
-            }
-
-            override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
-                val service = gatt.getService(UTConstants.SERVICE_UUID)
-                val characteristic = service?.getCharacteristic(UTConstants.CHAR_UUID)
-                writeCharacteristic = characteristic
-
-                if (characteristic != null) {
-                    characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                    
-                    val packet = UTPacket(PacketType.CONTROL, 1, "Hello UT".toByteArray())
-                    val data = packet.encode()
-
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        gatt.writeCharacteristic(
-                            characteristic,
-                            data,
-                            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-                        )
-                    } else {
-                        @Suppress("DEPRECATION")
-                        characteristic.value = data
-                        gatt.writeCharacteristic(characteristic)
-                    }
-                    runOnUiThread { binding.tvStatus.text = "Sent test message: Hello UT" }
-                } else {
-                    runOnUiThread { binding.tvStatus.text = "UT service not found on device" }
-                }
-            }
-
-            override fun onCharacteristicWrite(
-                gatt: BluetoothGatt,
-                characteristic: BluetoothGattCharacteristic,
-                status: Int
-            ) {
-                if (status != BluetoothGatt.GATT_SUCCESS) {
-                    runOnUiThread { binding.tvStatus.text = "Write failed: $status" }
-                }
-            }
-        }
-
-        bluetoothGatt = device.connectGatt(this, false, gattCallback)
-    }
-
-    private var isRecording = false
 
     private val requestMicPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> if (granted) startLoopbackTest() }
-
-    private fun ensureMicPermissionThenTest() {
-        val granted = ContextCompat.checkSelfPermission(
-            this, Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) startLoopbackTest() else requestMicPermission.launch(Manifest.permission.RECORD_AUDIO)
+    ) { granted ->
+        if (granted) {
+            pendingMicAction?.invoke()
+        } else {
+            binding.tvStatus.text = "Microphone permission is required for voice audio"
+        }
+        pendingMicAction = null
     }
 
-    @Suppress("MissingPermission")
-    private fun startLoopbackTest() {
-        val minBufSize = AudioRecord.getMinBufferSize(
-            UTConstants.SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT
-        )
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        binding = ActivityDialerBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
-        val recorder = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            UTConstants.SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            minBufSize
-        )
-
-        val player = AudioTrack.Builder()
-            .setAudioAttributes(
-                android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setSampleRate(UTConstants.SAMPLE_RATE)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .build()
-            )
-            .setBufferSizeInBytes(minBufSize)
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
-
-        isRecording = true
-        binding.tvStatus.text = "Recording... speak now (5 sec)"
-
-        Thread {
-            val buffer = ShortArray(minBufSize / 2)
-            recorder.startRecording()
-            player.play()
-
-            val endTime = System.currentTimeMillis() + 5000
-            while (isRecording && System.currentTimeMillis() < endTime) {
-                val read = recorder.read(buffer, 0, buffer.size)
-                if (read > 0) player.write(buffer, 0, read)
-            }
-
-            recorder.stop()
-            recorder.release()
-            player.stop()
-            player.release()
-            isRecording = false
-
-            runOnUiThread { binding.tvStatus.text = "Loopback test done" }
-        }.start()
-    }
-
-    @Suppress("MissingPermission")
-    private fun startVoiceStream() {
-        val gatt = bluetoothGatt
-        val characteristic = writeCharacteristic
-
-        if (gatt == null || characteristic == null) {
-            binding.tvStatus.text = "Not connected yet"
-            return
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rootScroll) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
         }
 
-        val frameSize = UTConstants.SAMPLE_RATE / 50 // 160 samples = 20ms at 8kHz
-        val minBufSize = AudioRecord.getMinBufferSize(
-            UTConstants.SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT
-        )
-        val recorder = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-            UTConstants.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, minBufSize
-        )
-        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-            binding.tvStatus.text = "AudioRecord failed to init (state=${recorder.state})"
-            return
+        engine = BleCallEngine.getInstance(this)
+        intent.getStringExtra("peerId")?.let { binding.etContactId.setText(it) }
+
+        peerAdapter = PeerAdapter { peer ->
+            engine.connectToPeer(peer)
         }
-        isCallActive = true
-        binding.tvStatus.text = "Voice call active"
-        var seq = 0
+        binding.rvPeers.layoutManager = LinearLayoutManager(this)
+        binding.rvPeers.adapter = peerAdapter
 
-        Thread {
-            val pcmBuffer = ShortArray(frameSize)
-            recorder.startRecording()
-            while (isCallActive) {
-                val read = recorder.read(pcmBuffer, 0, frameSize)
-                android.util.Log.d("UTComm", "read=$read")
-                if (read > 0) {
-                    val boosted = G711Codec.applyGain(pcmBuffer, 5.0f) // tune this multiplier by ear
-                    val ulaw = G711Codec.encode(boosted, read)
-                    val packet = UTPacket(PacketType.VOICE, seq++, ulaw)
-                    val data = packet.encode()
+        binding.btnBack.setOnClickListener { finish() }
 
-                    val success = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        gatt.writeCharacteristic(characteristic, data, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == BluetoothStatusCodes.SUCCESS
-                    } else {
-                        @Suppress("DEPRECATION")
-                        characteristic.value = data
-                        characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                        gatt.writeCharacteristic(characteristic)
-                    }
-                    android.util.Log.d("UTComm", "write success=$success")
-                    if (!success) Thread.sleep(5)
-                }
+        binding.btnScan.setOnClickListener {
+            if (engine.currentSnapshot().isScanning) {
+                engine.stopScan("Scan stopped")
+            } else if (engine.hasBlePermissions()) {
+                engine.startScan()
+            } else {
+                requestBlePermissions.launch(engine.requiredBlePermissions())
             }
-            recorder.stop()
-            recorder.release()
-        }.start()
+        }
+
+        binding.btnDisconnect.setOnClickListener {
+            engine.disconnect()
+        }
+
+        binding.btnStartVoice.setOnClickListener {
+            withMicPermission { engine.startCall() }
+        }
+
+        binding.btnAcceptCall.setOnClickListener {
+            withMicPermission { engine.acceptCall() }
+        }
+
+        binding.btnEndVoice.setOnClickListener {
+            engine.endCall()
+        }
+
+        binding.btnMute.setOnClickListener {
+            engine.toggleMute()
+        }
+
+        binding.btnSpeaker.setOnClickListener {
+            engine.toggleSpeaker()
+        }
+
+        binding.sliderGain.value = engine.currentSnapshot().micGain
+        binding.sliderGain.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                engine.setMicGain(value)
+            }
+        }
+
+        binding.btnTestMic.setOnClickListener {
+            if (engine.currentSnapshot().isLoopbackRunning) {
+                engine.stopLoopbackTest()
+            } else {
+                withMicPermission { engine.startLoopbackTest() }
+            }
+        }
+
+        binding.btnSendMsg.setOnClickListener {
+            val text = binding.etMessage.text?.toString().orEmpty()
+            if (text.isNotBlank()) {
+                engine.sendTextMessage(text)
+                binding.etMessage.setText("")
+            }
+        }
     }
 
-    private fun stopVoiceStream() {
-        isCallActive = false
-        binding.tvStatus.text = "Call ended"
+    override fun onStart() {
+        super.onStart()
+        engine.addListener(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        engine.removeListener(this)
+        if (isFinishing) {
+            engine.stopScan()
+            engine.stopLoopbackTest()
+        }
+    }
+
+    override fun onSnapshotChanged(snapshot: EngineSnapshot) {
+        binding.tvStatus.text = snapshot.statusMessage
+        binding.btnScan.setText(if (snapshot.isScanning) R.string.btn_stop_scan else R.string.btn_scan)
+        binding.btnDisconnect.isEnabled = snapshot.isConnected
+
+        val targetId = binding.etContactId.text?.toString()
+        peerAdapter.submitList(snapshot.discoveredPeers, targetId)
+        binding.tvNoPeers.visibility = if (snapshot.discoveredPeers.isEmpty()) View.VISIBLE else View.GONE
+
+        if (snapshot.isConnected) {
+            val label = snapshot.peerId ?: snapshot.peerName ?: snapshot.peerAddress ?: "Peer"
+            binding.tvPeerConnected.text = "Connected: $label"
+        } else {
+            binding.tvPeerConnected.text = "Not connected"
+        }
+        val notifyText = if (snapshot.notifyReady) "Duplex ON" else "1-Way"
+        binding.tvTelemetry.text =
+            "Role: ${snapshot.linkRole} • MTU: ${snapshot.mtu} B • PHY: ${snapshot.phyLabel} • $notifyText"
+        binding.tvPacketStats.text =
+            "TX: ${snapshot.txPackets} • RX: ${snapshot.rxPackets} • Dropped: ${snapshot.droppedPackets}"
+
+        val callActive = snapshot.callState == CallState.ACTIVE
+        binding.btnAcceptCall.visibility =
+            if (snapshot.callState == CallState.INCOMING_RINGING) View.VISIBLE else View.GONE
+        binding.btnStartVoice.isEnabled = snapshot.isConnected && !callActive
+        binding.btnEndVoice.isEnabled = snapshot.callState != CallState.IDLE
+        binding.btnMute.setText(if (snapshot.isMuted) R.string.btn_unmute else R.string.btn_mute)
+        binding.btnSpeaker.setText(if (snapshot.isSpeakerOn) R.string.btn_earpiece else R.string.btn_speaker)
+
+        binding.tvGainLabel.text =
+            String.format(Locale.US, "Mic Gain: %.2fx (AEC + NS enabled if supported)", snapshot.micGain)
+        binding.pbMicLevel.setProgressCompat((snapshot.micLevel * 100f).toInt().coerceIn(0, 100), false)
+        binding.btnTestMic.setText(if (snapshot.isLoopbackRunning) R.string.btn_stop_test else R.string.btn_test_mic)
+
+        if (snapshot.messages.isEmpty()) {
+            binding.tvMessages.text = "No messages yet."
+        } else {
+            binding.tvMessages.text = snapshot.messages.joinToString("\n") { msg ->
+                val arrow = if (msg.incoming) "←" else "→"
+                val time = timeFormat.format(Date(msg.timestampMs))
+                "[$time] $arrow ${msg.fromPeer}: ${msg.text}"
+            }
+        }
+    }
+
+    private fun withMicPermission(action: () -> Unit) {
+        if (engine.hasMicPermission()) {
+            action()
+        } else {
+            pendingMicAction = action
+            requestMicPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 }

@@ -1,11 +1,24 @@
 <resources>
-    <string name="app_name">blueble</string>
-    <string name="dialer_title">Enter Peer Contact ID</string>
-    <string name="dialer_hint">e.g. UT-002</string>
-    <string name="dialer_call_button">Call</string>
-    <string name="dialer_status_empty">Enter a Contact ID first</string>
-    <string name="dialer_status_calling">Would call: %1$s (BLE logic comes later)</string>
+    <string name="app_name">BlueBLE</string>
+    <string name="app_tagline">Offline peer-to-peer BLE voice &amp; data</string>
+    <string name="btn_dialer">Scan &amp; Dialer</string>
+    <string name="btn_contacts">Contacts</string>
+    <string name="dialer_title">Nearby Peers &amp; Call</string>
+    <string name="dialer_hint">Target Peer ID (optional, e.g. UT-002)</string>
+    <string name="btn_scan">Scan Nearby</string>
+    <string name="btn_stop_scan">Stop Scan</string>
     <string name="btn_start_voice">Start Voice Call</string>
+    <string name="btn_accept_call">Accept Call</string>
     <string name="btn_end_voice">End Call</string>
-    <string name="btn_test_mic">Test Mic (Loopback)</string>
+    <string name="btn_disconnect">Disconnect</string>
+    <string name="btn_test_mic">Test Mic (G.711 Loopback)</string>
+    <string name="btn_stop_test">Stop Loopback</string>
+    <string name="btn_mute">Mute</string>
+    <string name="btn_unmute">Unmute</string>
+    <string name="btn_speaker">Speaker</string>
+    <string name="btn_earpiece">Earpiece</string>
+    <string name="btn_send">Send</string>
+    <string name="msg_hint">Send BLE text message…</string>
+    <string name="add_contact">Add Contact</string>
+    <string name="empty_contacts">No saved contacts yet. Tap Add Contact to save a peer ID.</string>
 </resources>
