@@ -25,6 +25,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 
 class MainActivity : AppCompatActivity(), BleCallEngine.Listener {
@@ -36,6 +37,7 @@ class MainActivity : AppCompatActivity(), BleCallEngine.Listener {
     private var targetPeerId: String? = null
     private var pendingCallPeer: DiscoveredPeer? = null
     private var settingsTestBtn: MaterialButton? = null
+    private var showDemoBubbles = false
 
     private val requestStartupPermissions = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -100,24 +102,45 @@ class MainActivity : AppCompatActivity(), BleCallEngine.Listener {
                 engine.connectToPeer(peer, autoCall = false)
                 startActivity(Intent(this, DialerActivity::class.java))
             },
-            onCallClick = { peer ->
-                if (engine.hasMicPermission()) {
-                    engine.connectToPeer(peer, autoCall = true)
-                    startActivity(Intent(this, DialerActivity::class.java))
-                } else {
-                    pendingCallPeer = peer
-                    requestMicForCall.launch(Manifest.permission.RECORD_AUDIO)
-                }
-            }
+            onCallClick = { peer -> initiateCallToPeer(peer) }
         )
         binding.rvPeers.layoutManager = LinearLayoutManager(this)
         binding.rvPeers.adapter = peerAdapter
+
+        binding.bubbleField.onBubblePopped = { item ->
+            val peer = item.peer
+            if (item.isDemo || peer == null) {
+                Snackbar.make(
+                    binding.root,
+                    "Popped ${item.title}! When a real phone is nearby, this calls them.",
+                    Snackbar.LENGTH_SHORT
+                ).show()
+            } else {
+                initiateCallToPeer(peer)
+            }
+        }
 
         renderIdentity()
 
         binding.cardIdentity.setOnClickListener { showEditNameDialog() }
         binding.btnSettings.setOnClickListener { showSettingsDialog() }
         binding.btnFixRadio.setOnClickListener { handleFixRadio() }
+
+        binding.btnViewToggle.setOnClickListener {
+            prefs.useBubbleView = !prefs.useBubbleView
+            onSnapshotChanged(engine.currentSnapshot())
+        }
+
+        binding.btnPreviewBubbles.setOnClickListener {
+            prefs.useBubbleView = true
+            showDemoBubbles = true
+            onSnapshotChanged(engine.currentSnapshot())
+        }
+
+        binding.btnClearDemo.setOnClickListener {
+            showDemoBubbles = false
+            onSnapshotChanged(engine.currentSnapshot())
+        }
 
         binding.btnRefresh.setOnClickListener {
             if (engine.hasBlePermissions()) {
@@ -225,18 +248,70 @@ class MainActivity : AppCompatActivity(), BleCallEngine.Listener {
             binding.cardActiveCall.visibility = View.GONE
         }
 
-        // Nearby people list
+        // Nearby people list / floating bubbles
         binding.btnRefresh.setText(if (snapshot.isScanning) R.string.btn_searching else R.string.btn_refresh)
         binding.btnRefresh.isEnabled = !snapshot.isScanning
-        peerAdapter.submitList(snapshot.discoveredPeers, contacts, targetPeerId)
 
-        val empty = snapshot.discoveredPeers.isEmpty()
-        binding.cardEmptyNearby.visibility = if (empty) View.VISIBLE else View.GONE
-        binding.pbSearching.visibility = if (snapshot.isScanning && empty) View.VISIBLE else View.GONE
-        binding.tvNoPeers.text = if (snapshot.isScanning) {
-            "Looking for people nearby…\nAsk the other person to open BlueBLE."
+        val realPeers = snapshot.discoveredPeers
+        if (realPeers.isNotEmpty() && showDemoBubbles) {
+            showDemoBubbles = false
+        }
+
+        val useBubbles = prefs.useBubbleView && realPeers.size <= MAX_BUBBLE_PEERS
+        binding.btnViewToggle.setText(if (useBubbles) R.string.btn_list else R.string.btn_bubbles)
+        binding.btnViewToggle.isEnabled = realPeers.size <= MAX_BUBBLE_PEERS
+        binding.bubbleField.setScanning(snapshot.isScanning)
+
+        val showingDemo = realPeers.isEmpty() && showDemoBubbles && useBubbles
+        val empty = realPeers.isEmpty() && !showingDemo
+
+        if (empty) {
+            binding.layoutBubbleContainer.visibility = View.GONE
+            binding.rvPeers.visibility = View.GONE
+            binding.cardEmptyNearby.visibility = View.VISIBLE
+            binding.pbSearching.visibility = if (snapshot.isScanning) View.VISIBLE else View.GONE
+            binding.tvNoPeers.text = if (snapshot.isScanning) {
+                "Looking for people nearby…\nAsk the other person to open BlueBLE."
+            } else {
+                getString(R.string.empty_nearby)
+            }
+            binding.btnPreviewBubbles.visibility = View.VISIBLE
+        } else if (useBubbles) {
+            binding.cardEmptyNearby.visibility = View.GONE
+            binding.rvPeers.visibility = View.GONE
+            binding.layoutBubbleContainer.visibility = View.VISIBLE
+            binding.btnClearDemo.visibility = if (showingDemo) View.VISIBLE else View.GONE
+            binding.tvBubbleHint.text = if (showingDemo) {
+                "Demo mode • Tap to pop, hold to drag & bump"
+            } else {
+                getString(R.string.bubble_hint)
+            }
+
+            val items = if (showingDemo) {
+                demoBubbleItems()
+            } else {
+                realPeers.map { peer ->
+                    val name = peer.displayName(contacts)
+                    val initial = name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "P"
+                    val isMatch = targetPeerId != null && peer.peerId?.equals(targetPeerId, ignoreCase = true) == true
+                    BubbleFieldView.BubbleItem(
+                        id = peer.address,
+                        title = name,
+                        subtitle = peer.distanceLabel(),
+                        initial = initial,
+                        signalStrength = BubblePhysics.rssiToStrength(peer.rssi),
+                        isHighlighted = isMatch,
+                        isDemo = false,
+                        peer = peer
+                    )
+                }
+            }
+            binding.bubbleField.submitItems(items)
         } else {
-            getString(R.string.empty_nearby)
+            binding.cardEmptyNearby.visibility = View.GONE
+            binding.layoutBubbleContainer.visibility = View.GONE
+            binding.rvPeers.visibility = View.VISIBLE
+            peerAdapter.submitList(realPeers, contacts, targetPeerId)
         }
 
         settingsTestBtn?.text = if (snapshot.isLoopbackRunning) "Stop Mic Test" else "Check Microphone"
@@ -329,6 +404,7 @@ class MainActivity : AppCompatActivity(), BleCallEngine.Listener {
         val sliderGain = view.findViewById<Slider>(R.id.sliderSettingsGain)
         val btnTestMic = view.findViewById<MaterialButton>(R.id.btnSettingsTestMic)
         val switchVisible = view.findViewById<MaterialSwitch>(R.id.switchVisible)
+        val switchBubbleMode = view.findViewById<MaterialSwitch>(R.id.switchBubbleMode)
         val btnTech = view.findViewById<MaterialButton>(R.id.btnTechnicalInfo)
 
         settingsTestBtn = btnTestMic
@@ -362,6 +438,12 @@ class MainActivity : AppCompatActivity(), BleCallEngine.Listener {
             if (checked) engine.startAdvertising() else engine.stopAdvertising()
         }
 
+        switchBubbleMode.isChecked = prefs.useBubbleView
+        switchBubbleMode.setOnCheckedChangeListener { _, checked ->
+            prefs.useBubbleView = checked
+            onSnapshotChanged(engine.currentSnapshot())
+        }
+
         btnTech.setOnClickListener {
             val s = engine.currentSnapshot()
             MaterialAlertDialogBuilder(this)
@@ -393,10 +475,59 @@ class MainActivity : AppCompatActivity(), BleCallEngine.Listener {
         dialog.show()
     }
 
+    private fun initiateCallToPeer(peer: DiscoveredPeer) {
+        if (engine.hasMicPermission()) {
+            engine.connectToPeer(peer, autoCall = true)
+            startActivity(Intent(this, DialerActivity::class.java))
+        } else {
+            pendingCallPeer = peer
+            requestMicForCall.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun demoBubbleItems(): List<BubbleFieldView.BubbleItem> = listOf(
+        BubbleFieldView.BubbleItem(
+            id = "demo-1",
+            title = "Maya",
+            subtitle = "Very close",
+            initial = "M",
+            signalStrength = 0.92f,
+            isDemo = true
+        ),
+        BubbleFieldView.BubbleItem(
+            id = "demo-2",
+            title = "Grandpa",
+            subtitle = "Nearby",
+            initial = "G",
+            signalStrength = 0.62f,
+            isDemo = true
+        ),
+        BubbleFieldView.BubbleItem(
+            id = "demo-3",
+            title = "Sam",
+            subtitle = "Nearby",
+            initial = "S",
+            signalStrength = 0.48f,
+            isDemo = true
+        ),
+        BubbleFieldView.BubbleItem(
+            id = "demo-4",
+            title = "Asha",
+            subtitle = "Far away",
+            initial = "A",
+            signalStrength = 0.25f,
+            isDemo = true
+        )
+    )
+
     private fun loudnessLabel(gain: Float): String = when {
         gain < 1.0f -> "Quiet"
         gain <= 2.0f -> "Normal"
         gain <= 3.0f -> "Loud"
         else -> "Very loud"
+    }
+
+    companion object {
+        private const val MAX_BUBBLE_PEERS = 8
     }
 }

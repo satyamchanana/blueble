@@ -48,6 +48,12 @@ class PeerPrefs(context: Context) {
             ).apply()
         }
 
+    var useBubbleView: Boolean
+        get() = prefs.getBoolean(KEY_USE_BUBBLE_VIEW, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_USE_BUBBLE_VIEW, value).apply()
+        }
+
     fun getContacts(): List<Contact> {
         val raw = prefs.getString(KEY_CONTACTS, null) ?: return emptyList()
         return runCatching {
@@ -104,6 +110,7 @@ class PeerPrefs(context: Context) {
         private const val KEY_PEER_ID = "local_peer_id"
         private const val KEY_LOCAL_NAME = "local_name"
         private const val KEY_MIC_GAIN = "mic_gain"
+        private const val KEY_USE_BUBBLE_VIEW = "use_bubble_view"
         private const val KEY_CONTACTS = "contacts_json"
     }
 }

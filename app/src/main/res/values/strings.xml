@@ -26,4 +26,9 @@
     <string name="your_name_hint">Tap to change your name</string>
     <string name="settings_title">Settings</string>
     <string name="save_person">Save person</string>
+    <string name="btn_bubbles">Bubbles</string>
+    <string name="btn_list">List</string>
+    <string name="bubble_hint">Tap a bubble to call • Hold to drag &amp; bump</string>
+    <string name="btn_try_demo">Try bubble demo</string>
+    <string name="btn_clear_demo">Clear demo</string>
 </resources>

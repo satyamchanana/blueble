@@ -74,6 +74,14 @@
             android:text="Let people nearby find me"
             android:textSize="15sp" />
 
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switchBubbleMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Use floating bubbles view"
+            android:textSize="15sp" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnTechnicalInfo"
             style="@style/Widget.Material3.Button.TextButton"
