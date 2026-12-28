@@ -40,6 +40,16 @@
             android:textSize="13sp"
             android:textColor="?android:attr/textColorSecondary" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSettingsShareCode"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginTop="4dp"
+            android:text="@string/btn_show_code"
+            android:textSize="13sp"
+            app:cornerRadius="20dp" />
+
         <TextView
             android:id="@+id/tvSettingsMicLabel"
             android:layout_width="wrap_content"
@@ -80,6 +90,14 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="Use floating bubbles view"
+            android:textSize="15sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switchSosLocation"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Attach GPS location to SOS alerts"
             android:textSize="15sp" />
 
         <com.google.android.material.button.MaterialButton

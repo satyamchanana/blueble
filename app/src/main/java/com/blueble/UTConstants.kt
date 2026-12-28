@@ -30,6 +30,10 @@ object UTConstants {
     const val MAX_RECENT_MESSAGES = 30
     const val PREFS_NAME = "blueble_prefs"
 
+    // Protocol version & advertised capabilities (backwards-compatible trailing HELLO fields).
+    const val PROTOCOL_VERSION = "v2.1"
+    const val LOCAL_CAPS = "sos,ack,chk"
+
     // Control packet payloads (UTF-8, pipe-delimited for easy Swift parsing on iOS).
     const val CMD_HELLO = "HELLO"
     const val CMD_CALL_START = "CALL_START"
@@ -37,4 +41,6 @@ object UTConstants {
     const val CMD_CALL_END = "CALL_END"
     const val CMD_PING = "PING"
     const val CMD_PONG = "PONG"
+    const val CMD_ACK = "ACK"
+    const val CMD_SOS = "SOS"
 }

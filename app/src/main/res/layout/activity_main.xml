@@ -76,6 +76,86 @@
             android:visibility="gone"
             app:cornerRadius="16dp" />
 
+        <!-- Incoming SOS Alert Banner (stationary, high-contrast) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardSosIncoming"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/blueble_danger_soft"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="2dp"
+            app:strokeColor="@color/blueble_danger">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:id="@+id/tvSosHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="SOS ALERT"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08"
+                    android:textColor="@color/blueble_danger" />
+
+                <TextView
+                    android:id="@+id/tvSosSender"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Someone needs help"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvSosDetails"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="Nearby"
+                    android:textSize="14sp"
+                    android:textColor="?android:attr/textColorSecondary" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="14dp">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSosCallBack"
+                        android:layout_width="0dp"
+                        android:layout_height="54dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="6dp"
+                        android:text="@string/btn_call_back"
+                        android:textSize="15sp"
+                        android:textColor="@color/white"
+                        app:cornerRadius="27dp"
+                        app:backgroundTint="@color/blueble_danger" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSosComing"
+                        android:layout_width="0dp"
+                        android:layout_height="54dp"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/btn_im_coming"
+                        android:textSize="15sp"
+                        android:textColor="@color/white"
+                        app:cornerRadius="27dp"
+                        app:backgroundTint="@color/blueble_success" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <!-- Incoming Call Banner (unmistakable & huge) -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardIncomingCall"
@@ -360,6 +440,58 @@
             app:icon="@drawable/ic_person"
             app:iconGravity="textStart"
             app:cornerRadius="18dp" />
+
+        <!-- Stationary Hold-for-SOS / I'm OK Beacon -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardSosTrigger"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            app:cardBackgroundColor="@color/blueble_danger_soft"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="1.5dp"
+            app:strokeColor="@color/blueble_danger">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnHoldSos"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:text="@string/btn_hold_sos"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/white"
+                    app:cornerRadius="29dp"
+                    app:backgroundTint="@color/blueble_danger" />
+
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/pbSosHold"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:max="100"
+                    android:progress="0"
+                    android:visibility="gone"
+                    app:indicatorColor="@color/blueble_danger"
+                    app:trackCornerRadius="4dp" />
+
+                <TextView
+                    android:id="@+id/tvSosStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:text="Hold 2 seconds to prevent accidental alerts"
+                    android:textSize="12.5sp"
+                    android:textColor="?android:attr/textColorSecondary" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
         <!-- Subtle Your Name footer card -->
         <com.google.android.material.card.MaterialCardView

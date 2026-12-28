@@ -41,6 +41,7 @@ import android.os.ParcelUuid
 import android.util.Log
 import androidx.core.content.ContextCompat
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -85,6 +86,10 @@ class BleCallEngine private constructor(context: Context) {
     private var serverClientDevice: BluetoothDevice? = null
     @Volatile private var serverNotifyEnabled = false
     @Volatile private var serverMtu = UTConstants.DEFAULT_MTU
+    // Caches negotiated MTU before promoteServerPeer() assigns serverClientDevice (critical for iOS Central).
+    private val pendingMtuByAddress = ConcurrentHashMap<String, Int>()
+    private val chunkReassembler = PacketChunker.Reassembler()
+    private val chunkMsgCounter = AtomicInteger(1)
 
     // Scanning + GATT Client (Central role)
     private var scanner: BluetoothLeScanner? = null
@@ -112,6 +117,7 @@ class BleCallEngine private constructor(context: Context) {
     private val txPackets = AtomicLong(0)
     private val rxPackets = AtomicLong(0)
     private val droppedPackets = AtomicLong(0)
+    private val ackedPackets = AtomicLong(0)
     private var lastLevelPushMs = 0L
 
     // Audio engine
@@ -349,6 +355,7 @@ class BleCallEngine private constructor(context: Context) {
         }
 
         override fun onMtuChanged(device: BluetoothDevice, mtu: Int) {
+            pendingMtuByAddress[device.address] = mtu
             if (serverClientDevice?.address == device.address) {
                 serverMtu = mtu
                 if (linkRole == LinkRole.PERIPHERAL) {
@@ -810,7 +817,14 @@ class BleCallEngine private constructor(context: Context) {
                 }
             }
 
-            PacketType.CONTROL -> handleControlCommand(packet.payloadAsUtf8())
+            PacketType.CONTROL -> {
+                if (PacketChunker.isChunk(packet.payload)) {
+                    val assembled = chunkReassembler.accept(packet.payload) ?: return
+                    handleControlCommand(String(assembled, Charsets.UTF_8), packet.seqNum)
+                } else {
+                    handleControlCommand(packet.payloadAsUtf8(), packet.seqNum)
+                }
+            }
 
             PacketType.DATA -> {
                 val text = packet.payloadAsUtf8()
@@ -829,17 +843,26 @@ class BleCallEngine private constructor(context: Context) {
         }
     }
 
-    private fun handleControlCommand(raw: String) {
+    private fun handleControlCommand(raw: String, seqNum: Int = -1) {
         val parts = raw.split("|")
         val cmd = parts.firstOrNull()?.trim().orEmpty()
         when (cmd) {
             UTConstants.CMD_HELLO, "Hello UT" -> {
                 val remoteId = parts.getOrNull(1)?.takeIf { it.isNotBlank() }
                 val remoteName = parts.getOrNull(2)?.takeIf { it.isNotBlank() }
+                val remoteVer = parts.getOrNull(3)?.takeIf { it.isNotBlank() }
+                val remoteCaps = parts.getOrNull(4)
+                    ?.split(",")
+                    ?.map { it.trim().lowercase() }
+                    ?.filter { it.isNotEmpty() }
+                    ?.toSet()
+                    ?: emptySet()
                 updateSnapshot {
                     val updated = it.copy(
                         peerId = remoteId ?: it.peerId,
-                        peerName = remoteName ?: it.peerName
+                        peerName = remoteName ?: it.peerName,
+                        peerProtocolVersion = remoteVer ?: it.peerProtocolVersion,
+                        peerCaps = remoteCaps.ifEmpty { it.peerCaps }
                     )
                     updated.copy(
                         statusMessage = if (updated.callState == CallState.ACTIVE) {
@@ -851,7 +874,23 @@ class BleCallEngine private constructor(context: Context) {
                 }
             }
 
+            UTConstants.CMD_ACK -> {
+                val acked = ackedPackets.incrementAndGet()
+                updateSnapshot { it.copy(ackedPackets = acked) }
+            }
+
+            UTConstants.CMD_SOS -> {
+                val alert = SosAlert.decode(raw) ?: return
+                if (seqNum >= 0 && peerSupportsCap("ack")) {
+                    sendControl("${UTConstants.CMD_ACK}|$seqNum")
+                }
+                handleIncomingSos(alert)
+            }
+
             UTConstants.CMD_CALL_START -> {
+                if (seqNum >= 0 && peerSupportsCap("ack")) {
+                    sendControl("${UTConstants.CMD_ACK}|$seqNum")
+                }
                 callState = CallState.INCOMING_RINGING
                 updateSnapshot {
                     it.copy(
@@ -895,13 +934,184 @@ class BleCallEngine private constructor(context: Context) {
         }
     }
 
+    private fun handleIncomingSos(alert: SosAlert) {
+        val contacts = prefs.getContacts()
+        val sender = contacts.firstOrNull { it.contactId.equals(alert.originId, ignoreCase = true) }?.name
+            ?: snapshot.peerName?.takeIf { !it.equals("BlueBLE Peer", ignoreCase = true) }
+            ?: alert.originId
+        when {
+            alert.isCancelOk -> {
+                updateSnapshot {
+                    val sameAlert = it.incomingSos?.originId.equals(alert.originId, ignoreCase = true)
+                    it.copy(
+                        incomingSos = if (sameAlert) null else it.incomingSos,
+                        statusMessage = "$sender says they're OK"
+                    )
+                }
+            }
+            alert.isComingAck -> {
+                updateSnapshot {
+                    it.copy(
+                        sosComingAckFrom = sender,
+                        statusMessage = "$sender is on the way"
+                    )
+                }
+            }
+            else -> {
+                updateSnapshot {
+                    it.copy(
+                        incomingSos = alert,
+                        statusMessage = "SOS from $sender"
+                    )
+                }
+            }
+        }
+    }
+
+    fun peerSupportsCap(cap: String): Boolean = snapshot.peerCaps.contains(cap.lowercase())
+
     private fun sendHello() {
-        sendControl("${UTConstants.CMD_HELLO}|${prefs.localPeerId}|${prefs.localName}")
+        val payload = "${UTConstants.CMD_HELLO}|${prefs.localPeerId}|${prefs.localName}|${UTConstants.PROTOCOL_VERSION}|${UTConstants.LOCAL_CAPS}"
+        sendControl(payload)
     }
 
     fun sendControl(command: String) {
-        val packet = UTPacket.control(seqCounter.getAndIncrement(), command)
-        Thread { sendPacket(packet, reliable = true) }.start()
+        val bytes = command.toByteArray(Charsets.UTF_8)
+        Thread { sendControlBytes(bytes) }.start()
+    }
+
+    private fun sendControlBytes(bytes: ByteArray): Boolean {
+        val maxUtPayload = (activeMtu() - UTConstants.ATT_HEADER_BYTES - UTConstants.HEADER_SIZE).coerceAtLeast(0)
+        if (bytes.size <= maxUtPayload) {
+            val packet = UTPacket(PacketType.CONTROL, seqCounter.getAndIncrement(), bytes)
+            return sendPacket(packet, reliable = true)
+        }
+        if (!peerSupportsCap("chk")) {
+            droppedPackets.incrementAndGet()
+            return false
+        }
+        val chunks = PacketChunker.split(chunkMsgCounter.getAndIncrement(), bytes, activeMtu())
+        if (chunks.isEmpty()) {
+            droppedPackets.incrementAndGet()
+            return false
+        }
+        var allOk = true
+        for (chunk in chunks) {
+            val packet = UTPacket(PacketType.CONTROL, seqCounter.getAndIncrement(), chunk)
+            if (!sendPacket(packet, reliable = true)) {
+                allOk = false
+            }
+        }
+        return allOk
+    }
+
+    /**
+     * Triggers an SOS alert over BLE using the compact LoRa-ready SOS wire format.
+     * When not connected to a peer, runs a safe simulated local alert for 1-phone preview testing.
+     */
+    fun sendSosAlert(includeLocation: Boolean, shortMsg: String = "Need help"): SosAlert {
+        val latLon = if (includeLocation) OfflineLocationProvider.getLastKnownLatLonE5(appContext) else null
+        val bat = OfflineLocationProvider.getBatteryPercent(appContext)
+        val connected = snapshot.isConnected
+        val alert = SosAlert(
+            msgId = SosAlert.newMsgId(),
+            originId = prefs.localPeerId,
+            latE5 = latLon?.first,
+            lonE5 = latLon?.second,
+            batteryPct = bat,
+            ttl = SosAlert.DEFAULT_TTL,
+            flags = SosAlert.FLAG_ACTIVE,
+            shortMsg = shortMsg,
+            isSimulated = !connected
+        )
+        updateSnapshot {
+            it.copy(
+                outgoingSos = alert,
+                sosComingAckFrom = null,
+                statusMessage = if (connected) "SOS alert sent" else "Demo SOS active (no phone connected)"
+            )
+        }
+        if (connected) {
+            sendControl(alert.encode())
+        } else {
+            // Show simulated incoming alert banner so 1-phone testers can experience the full alert UX.
+            val demoIncoming = alert.copy(
+                originId = "DEMO-01",
+                isSimulated = true,
+                shortMsg = "Demo alert — tap I'm Coming"
+            )
+            updateSnapshot { it.copy(incomingSos = demoIncoming) }
+        }
+        return alert
+    }
+
+    fun cancelOutgoingSos() {
+        val current = snapshot.outgoingSos
+        if (current != null && !current.isSimulated && snapshot.isConnected) {
+            val cancel = current.copy(
+                flags = SosAlert.FLAG_CANCEL_OK,
+                shortMsg = "I'm OK"
+            )
+            sendControl(cancel.encode())
+        }
+        updateSnapshot {
+            val clearSim = it.incomingSos?.isSimulated == true
+            it.copy(
+                outgoingSos = null,
+                sosComingAckFrom = null,
+                incomingSos = if (clearSim) null else it.incomingSos,
+                statusMessage = "Alert cleared — I'm OK"
+            )
+        }
+    }
+
+    fun sendSosComingAck(alert: SosAlert) {
+        if (!alert.isSimulated && snapshot.isConnected) {
+            val ack = SosAlert(
+                msgId = alert.msgId,
+                originId = prefs.localPeerId,
+                flags = SosAlert.FLAG_ACK_COMING,
+                shortMsg = "I'm coming"
+            )
+            sendControl(ack.encode())
+        }
+        updateSnapshot {
+            it.copy(
+                incomingSos = null,
+                outgoingSos = if (alert.isSimulated) null else it.outgoingSos,
+                sosComingAckFrom = if (alert.isSimulated) "Preview Confirmed" else it.sosComingAckFrom,
+                statusMessage = if (alert.isSimulated) "Demo reply sent: I'm coming" else "Sent: I'm coming"
+            )
+        }
+    }
+
+    fun dismissIncomingSos() {
+        updateSnapshot { it.copy(incomingSos = null) }
+    }
+
+    /** Self-test verifying MTU-aware chunk split/reassemble across MTU=23 and MTU=185. */
+    fun runMtuChunkSelfTest(mtu: Int): String {
+        val sample = SosAlert(
+            msgId = "A1B2C3",
+            originId = prefs.localPeerId,
+            latE5 = 2861394,
+            lonE5 = 7720902,
+            batteryPct = 84,
+            shortMsg = "Self test alert"
+        ).encode().toByteArray(Charsets.UTF_8)
+
+        val singleLimit = (mtu - UTConstants.ATT_HEADER_BYTES - UTConstants.HEADER_SIZE).coerceAtLeast(0)
+        if (sample.size <= singleLimit) {
+            return "MTU $mtu: fits in 1 packet (${sample.size} B / $singleLimit B max)"
+        }
+        val chunks = PacketChunker.split(99, sample, mtu)
+        val reassembler = PacketChunker.Reassembler()
+        var out: ByteArray? = null
+        for (c in chunks) {
+            out = reassembler.accept(c)
+        }
+        val ok = out != null && out.contentEquals(sample)
+        return "MTU $mtu: ${chunks.size} chunks (${sample.size} B) • ${if (ok) "PASS" else "FAIL"}"
     }
 
     fun sendTextMessage(text: String) {
@@ -1422,6 +1632,9 @@ class BleCallEngine private constructor(context: Context) {
         serverClientDevice = device
         serverNotifyEnabled = notifyEnabled
         linkRole = LinkRole.PERIPHERAL
+        pendingMtuByAddress[device.address]?.let { cachedMtu ->
+            serverMtu = cachedMtu
+        }
         if (isNewPeer) {
             resetCounters()
         }
@@ -1442,6 +1655,9 @@ class BleCallEngine private constructor(context: Context) {
 
     private fun handleLinkDisconnected(message: String) {
         pendingAutoCall = false
+        chunkReassembler.clear()
+        pendingMtuByAddress.clear()
+        serverMtu = UTConstants.DEFAULT_MTU
         stopAudioAndService()
         linkRole = LinkRole.NONE
         callState = CallState.IDLE
@@ -1454,6 +1670,8 @@ class BleCallEngine private constructor(context: Context) {
                 peerAddress = null,
                 peerName = null,
                 peerId = null,
+                peerProtocolVersion = null,
+                peerCaps = emptySet(),
                 mtu = UTConstants.DEFAULT_MTU,
                 phyLabel = "1M",
                 notifyReady = false,
@@ -1469,7 +1687,12 @@ class BleCallEngine private constructor(context: Context) {
         txPackets.set(0)
         rxPackets.set(0)
         droppedPackets.set(0)
+        ackedPackets.set(0)
     }
+
+    /** Deterministic role tie-breaker when both phones scan and advertise simultaneously. */
+    fun shouldActAsCentral(localId: String, remoteId: String): Boolean =
+        localId.uppercase() >= remoteId.uppercase()
 
     private fun addMessage(msg: ChatMessage) {
         synchronized(messages) {

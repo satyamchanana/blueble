@@ -42,6 +42,8 @@ class BubbleFieldView @JvmOverloads constructor(
         val initial: String,
         val signalStrength: Float,
         val isHighlighted: Boolean = false,
+        val isSaved: Boolean = false,
+        val isSos: Boolean = false,
         val isDemo: Boolean = false,
         val peer: DiscoveredPeer? = null
     )
@@ -114,6 +116,8 @@ class BubbleFieldView @JvmOverloads constructor(
     private val primaryColor = ContextCompat.getColor(context, R.color.blueble_primary)
     private val successColor = ContextCompat.getColor(context, R.color.blueble_success)
     private val accentColor = ContextCompat.getColor(context, R.color.blueble_accent)
+    private val dangerColor = ContextCompat.getColor(context, R.color.blueble_danger)
+    private val goldColor = ContextCompat.getColor(context, R.color.blueble_gold)
     private val surfaceSubtleColor = ContextCompat.getColor(context, R.color.blueble_surface_subtle)
 
     // Reusable paints
@@ -615,6 +619,19 @@ class BubbleFieldView @JvmOverloads constructor(
         shadowPaint.alpha = if (node.body.isDragged) 62 else 34
         canvas.drawCircle(x, y + (if (node.body.isDragged) 9f else 5f) * density, r * 0.98f, shadowPaint)
 
+        // Pulsing red halo for active SOS sender (never interactive controls inside moving bubbles)
+        if (node.item.isSos) {
+            val pulse = if (animationsEnabled()) (SystemClock.uptimeMillis() % 1100L) / 1100f else 0.35f
+            haloPaint.color = dangerColor
+            haloPaint.alpha = ((1f - pulse) * 210).toInt().coerceIn(40, 210)
+            canvas.drawCircle(x, y, r + (4f + pulse * 14f) * density, haloPaint)
+        } else if (node.item.isSaved && !node.body.isDragged) {
+            // Warm gold halo for saved family/contacts
+            haloPaint.color = goldColor
+            haloPaint.alpha = 185
+            canvas.drawCircle(x, y, r + 4f * density, haloPaint)
+        }
+
         // Halo while held/dragging
         if (node.body.isDragged) {
             haloPaint.color = tint
@@ -695,6 +712,7 @@ class BubbleFieldView @JvmOverloads constructor(
     }
 
     private fun bubbleTint(item: BubbleItem): Int = when {
+        item.isSos -> dangerColor
         item.isHighlighted -> successColor
         item.isDemo -> accentColor
         item.signalStrength >= 0.72f -> successColor

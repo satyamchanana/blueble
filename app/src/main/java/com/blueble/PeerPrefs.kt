@@ -54,6 +54,12 @@ class PeerPrefs(context: Context) {
             prefs.edit().putBoolean(KEY_USE_BUBBLE_VIEW, value).apply()
         }
 
+    var includeLocationInSos: Boolean
+        get() = prefs.getBoolean(KEY_SOS_LOCATION, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SOS_LOCATION, value).apply()
+        }
+
     fun getContacts(): List<Contact> {
         val raw = prefs.getString(KEY_CONTACTS, null) ?: return emptyList()
         return runCatching {
@@ -111,6 +117,7 @@ class PeerPrefs(context: Context) {
         private const val KEY_LOCAL_NAME = "local_name"
         private const val KEY_MIC_GAIN = "mic_gain"
         private const val KEY_USE_BUBBLE_VIEW = "use_bubble_view"
+        private const val KEY_SOS_LOCATION = "sos_include_location"
         private const val KEY_CONTACTS = "contacts_json"
     }
 }

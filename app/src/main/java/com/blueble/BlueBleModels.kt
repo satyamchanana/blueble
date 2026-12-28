@@ -63,6 +63,8 @@ data class EngineSnapshot(
     val peerAddress: String? = null,
     val peerName: String? = null,
     val peerId: String? = null,
+    val peerProtocolVersion: String? = null,
+    val peerCaps: Set<String> = emptySet(),
     val mtu: Int = UTConstants.DEFAULT_MTU,
     val phyLabel: String = "1M",
     val notifyReady: Boolean = false,
@@ -75,7 +77,11 @@ data class EngineSnapshot(
     val txPackets: Long = 0L,
     val rxPackets: Long = 0L,
     val droppedPackets: Long = 0L,
+    val ackedPackets: Long = 0L,
     val isLoopbackRunning: Boolean = false,
+    val incomingSos: SosAlert? = null,
+    val outgoingSos: SosAlert? = null,
+    val sosComingAckFrom: String? = null,
     val statusMessage: String = "Ready",
     val messages: List<ChatMessage> = emptyList()
 ) {
@@ -93,4 +99,7 @@ data class EngineSnapshot(
         }
         return if (!peerId.isNullOrBlank()) "Phone $peerId" else "Nearby phone"
     }
+
+    fun maxSinglePacketPayload(): Int =
+        (mtu - UTConstants.ATT_HEADER_BYTES - UTConstants.HEADER_SIZE).coerceAtLeast(0)
 }

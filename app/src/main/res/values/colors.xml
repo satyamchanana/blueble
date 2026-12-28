@@ -11,6 +11,7 @@
     <color name="blueble_warn_soft">#FFFEF7E0</color>
     <color name="blueble_success">#FF16803C</color>
     <color name="blueble_success_soft">#FFE6F4EA</color>
+    <color name="blueble_gold">#FFE5A000</color>
     <color name="blueble_muted">#FF5F6368</color>
     <color name="blueble_surface_subtle">#FFF1F3F4</color>
     <color name="blueble_avatar_bg">#FFE8F0FE</color>

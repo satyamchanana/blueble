@@ -31,4 +31,10 @@
     <string name="bubble_hint">Tap a bubble to call • Hold to drag &amp; bump</string>
     <string name="btn_try_demo">Try bubble demo</string>
     <string name="btn_clear_demo">Clear demo</string>
+    <string name="btn_hold_sos">Hold 2s for SOS Alert</string>
+    <string name="btn_im_ok">I\'m OK — Cancel Alert</string>
+    <string name="btn_im_coming">I\'m Coming</string>
+    <string name="btn_call_back">Call Back</string>
+    <string name="btn_message">Message</string>
+    <string name="btn_show_code">Show My Code</string>
 </resources>
